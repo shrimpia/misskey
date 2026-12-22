@@ -31,6 +31,7 @@ describe('MCPのOAuth', () => {
 	let clientMetadata: Record<string, unknown>;
 	let clientHeaders: Record<string, string>;
 	let clientBody: string | null;
+	let clientStatus: number;
 	let metadataRequests: number;
 	let root: misskey.entities.SignupResponse;
 	let admin: misskey.entities.SignupResponse;
@@ -151,7 +152,7 @@ describe('MCPのOAuth', () => {
 		client = Fastify();
 		client.get('/client.json', (_, reply) => {
 			metadataRequests++;
-			reply.headers(clientHeaders).send(clientBody ?? clientMetadata);
+			reply.code(clientStatus).headers(clientHeaders).send(clientBody ?? clientMetadata);
 		});
 		client.get('/moved.json', (_, reply) => reply.redirect('/client.json'));
 		await client.listen({ port: port + 1 });
@@ -161,6 +162,7 @@ describe('MCPのOAuth', () => {
 		pkce = await pkceChallenge(128);
 		clientHeaders = {};
 		clientBody = null;
+		clientStatus = 200;
 		metadataRequests = 0;
 		// Claude Codeの登録値に合わせる
 		clientMetadata = {
@@ -339,7 +341,7 @@ describe('MCPのOAuth', () => {
 		test('client_uriがあれば、client_idの前方部分か確認する', async () => {
 			clientMetadata.client_uri = clientOrigin;
 			assert.strictEqual((await authorize()).status, 200);
-			for (const uri of ['https://example.com', 1]) {
+			for (const uri of ['https://example.com', '', 1, [], [clientOrigin]]) {
 				clientMetadata.client_uri = uri;
 				await assertDirectError(await authorize(), 400, 'invalid_request');
 			}
@@ -348,6 +350,17 @@ describe('MCPのOAuth', () => {
 		test.each(['client_name', 'redirect_uris', 'client_id'])('必須項目がなければ拒否する: %s', async (key) => {
 			delete clientMetadata[key];
 			clientHeaders = { Link: `<${redirectUri}>; rel="redirect_uri"` };
+			await assertDirectError(await authorize(), 400, 'invalid_request');
+		});
+
+		test('Content-Typeの大文字と小文字を区別しない', async () => {
+			clientHeaders = { 'content-type': 'Application/JSON; charset=utf-8' };
+			clientBody = JSON.stringify(clientMetadata);
+			assert.strictEqual((await authorize()).status, 200);
+		});
+
+		test.each([203, 404])('200以外の応答を拒否する: %s', async (status) => {
+			clientStatus = status;
 			await assertDirectError(await authorize(), 400, 'invalid_request');
 		});
 

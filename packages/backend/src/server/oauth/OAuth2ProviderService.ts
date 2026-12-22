@@ -43,6 +43,7 @@ import { OAuthPage } from '@/server/web/views/oauth.js';
 import { RoleService } from '@/core/RoleService.js';
 import { includesMcpScope, mcpScopes } from '@/misc/mcp-scopes.js';
 import { getMcpResourceUrl } from '@/server/mcp/metadata.js';
+import { discardResponseBody } from '@/core/HttpRequestService.js';
 // #endregion
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
@@ -224,11 +225,12 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 		const contentType = res.headers.get('content-type');
 		const mediaType = contentType ? contentType.split(';')[0].trim() : null;
 		// #region shrimpia ユーザーのファイルを配信するサイトの文書を、クライアント情報として信用しない
-		if (requiresCimd && mediaType !== 'application/json') {
+		if (requiresCimd && (res.status !== 200 || mediaType?.toLowerCase() !== 'application/json')) {
+			discardResponseBody(res);
 			throw new InvalidRequestError('client_id must point to a JSON client metadata document');
 		}
 		// #endregion
-		if (mediaType === 'application/json') {
+		if (/* #region shrimpia */ requiresCimd || /* #endregion */ mediaType === 'application/json') {
 			// Client discovery via JSON document (11 July 2024 spec)
 			// https://indieauth.spec.indieweb.org/#client-metadata
 			// "Clients SHOULD have a JSON [RFC7159] document at their client_id URL containing
@@ -254,7 +256,7 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			// "The client_uri MUST be a prefix of the client_id."
 			// #region shrimpia MCPの仕様では必須でないため、省略を許容する
 			const omitsClientUri = requiresCimd && json.client_uri == null;
-			if (!omitsClientUri && (!json.client_uri || !id.startsWith(json.client_uri))) {
+			if (!omitsClientUri && (!json.client_uri || (requiresCimd && typeof json.client_uri !== 'string') || !id.startsWith(json.client_uri))) {
 			// #endregion
 				throw new InvalidRequestError('client_uri is not a prefix of client_id');
 			}
