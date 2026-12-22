@@ -58,7 +58,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div>{{ name ? i18n.tsx._auth.permission({ name }) : i18n.ts._auth.permissionAsk }}</div>
 				<div :class="$style.permissionListWrapper">
 					<ul :class="$style.permissionList">
-						<li v-for="p in permissions" :key="p">{{ i18n.ts._permissions[p] }}</li>
+						<!-- #region shrimpia 文言のないスコープも隠さない -->
+						<li v-for="p in permissions" :key="p">{{ (i18n.ts._permissions as Record<string, string>)[p] ?? p }}</li>
+						<!-- #endregion -->
 					</ul>
 				</div>
 			</div>
@@ -137,7 +139,7 @@ const props = defineProps<{
 	name?: string;
 	icon?: string;
 	// #region shrimpia MCPスコープを受け付ける
-	permissions?: (keyof typeof i18n.ts._permissions)[];
+	permissions?: string[];
 	/** `true` の場合、MCPを利用できないアカウントでは許可できないようにする */
 	requiresMcp?: boolean;
 	// #endregion

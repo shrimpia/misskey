@@ -29,6 +29,9 @@ describe('MCPのOAuth', () => {
 	let db: DataSource;
 	let client: FastifyInstance;
 	let clientMetadata: Record<string, unknown>;
+	let clientHeaders: Record<string, string>;
+	let clientBody: string | null;
+	let metadataRequests: number;
 	let root: misskey.entities.SignupResponse;
 	let admin: misskey.entities.SignupResponse;
 	let alice: misskey.entities.SignupResponse;
@@ -146,13 +149,19 @@ describe('MCPのOAuth', () => {
 		await setMcpRole(alice, true);
 
 		client = Fastify();
-		client.get('/client.json', async () => clientMetadata);
+		client.get('/client.json', (_, reply) => {
+			metadataRequests++;
+			reply.headers(clientHeaders).send(clientBody ?? clientMetadata);
+		});
 		client.get('/moved.json', (_, reply) => reply.redirect('/client.json'));
 		await client.listen({ port: port + 1 });
 	}, 1000 * 60 * 2);
 
 	beforeEach(async () => {
 		pkce = await pkceChallenge(128);
+		clientHeaders = {};
+		clientBody = null;
+		metadataRequests = 0;
 		// Claude Codeの登録値に合わせる
 		clientMetadata = {
 			client_id: clientId,
@@ -314,6 +323,12 @@ describe('MCPのOAuth', () => {
 			await assertDirectError(await authorize({ redirect_uri: 'http://localhost.example.com:8080/callback' }), 400, 'invalid_request');
 		});
 
+		test('ループバック以外のhttpは、登録されていても拒否する', async () => {
+			clientMetadata.redirect_uris = ['http://example.com/callback', 'my-app://callback'];
+			await assertDirectError(await authorize({ redirect_uri: 'http://example.com/callback' }), 400, 'invalid_request');
+			assert.strictEqual((await authorize({ redirect_uri: 'my-app://callback' })).status, 200);
+		});
+
 		test('トークンリクエストでは、認可リクエストとポート番号まで一致する必要がある', async () => {
 			const res = await exchange(await getCode(alice), { redirect_uri: 'http://localhost:54322/callback' });
 			await assertDirectError(res, 400, 'invalid_grant');
@@ -330,37 +345,88 @@ describe('MCPのOAuth', () => {
 			}
 		});
 
+		test.each(['client_name', 'redirect_uris', 'client_id'])('必須項目がなければ拒否する: %s', async (key) => {
+			delete clientMetadata[key];
+			clientHeaders = { Link: `<${redirectUri}>; rel="redirect_uri"` };
+			await assertDirectError(await authorize(), 400, 'invalid_request');
+		});
+
+		test('Linkヘッダーのredirect_uriを使わない', async () => {
+			clientHeaders = { Link: '<https://example.com/callback>; rel="redirect_uri"' };
+			await assertDirectError(await authorize({ redirect_uri: 'https://example.com/callback' }), 400, 'invalid_request');
+		});
+
+		test.each(['text/html', 'text/plain'])('JSON以外の文書を拒否する: %s', async (type) => {
+			clientHeaders = { 'content-type': type };
+			clientBody = `<link rel="redirect_uri" href="${redirectUri}"><div class="h-app"><a href="/client.json" class="p-name">fake</a></div>`;
+			await assertDirectError(await authorize(), 400, 'invalid_request');
+			// 通常のスコープでは従来どおり許容する
+			assert.strictEqual((await authorize({ scope: 'read:account', resource: undefined })).status, 200);
+		});
+
 		test('取得時のリダイレクトを拒否する', async () => {
 			const movedId = `${clientOrigin}/moved.json`;
 			clientMetadata.client_id = movedId;
 			await assertDirectError(await authorize({ client_id: movedId }), 400, 'invalid_request');
+			assert.strictEqual(metadataRequests, 0);
 			// 通常のスコープでは従来どおり許容する
-			assert.strictEqual((await authorize({ client_id: movedId, scope: 'read:account', resource: undefined })).status, 200);
+			clientMetadata.client_uri = clientOrigin;
+			assert.strictEqual((await authorize({ client_id: movedId, scope: 'read:account', resource: undefined, redirect_uri: 'http://localhost/callback' })).status, 200);
 		});
 	});
 
 	describe('利用の可否', () => {
-		test.each([
+		const users = [
 			['一般ユーザー', () => bob],
 			['管理者', () => admin],
 			['root', () => root],
-		])('canUseMcpがなければ認可コードを発行しない: %s', async (_, getUser) => {
+		] as const;
+
+		test.each(users)('canUseMcpがなければ認可コードを発行しない: %s', async (_, getUser) => {
 			await assertDirectError(await decide(getUser()), 403, 'access_denied');
 		});
 
-		test('認可コードの発行後にcanUseMcpを失うと、トークンを発行しない', async () => {
-			await setMcpRole(bob, true);
-			const code = await getCode(bob);
-			await setMcpRole(bob, false);
+		test.each(users)('認可コードの発行後にcanUseMcpを失うと、トークンを発行しない: %s', async (_, getUser) => {
+			const user = getUser();
+			await setMcpRole(user, true);
+			const code = await getCode(user);
+			await setMcpRole(user, false);
 			await assertDirectError(await exchange(code), 400, 'invalid_grant');
-			assert.strictEqual(await db.getRepository(MiAccessToken).countBy({ userId: bob.id }), 0);
+			assert.strictEqual(await db.getRepository(MiAccessToken).countBy({ userId: user.id }), 0);
+		});
+	});
+
+	describe('認可コード', () => {
+		test.each([
+			['code_verifier', { code_verifier: 'x'.repeat(128) }, 'invalid_grant'],
+			['client_id', { client_id: `${clientOrigin}/other.json` }, 'invalid_grant'],
+			['resource', { resource: origin }, 'invalid_target'],
+		])('%s が違うと失敗し、正しい値で送り直しても使えない', async (_, params, error) => {
+			const code = await getCode(alice);
+			await assertDirectError(await exchange(code, params), 400, error);
+			await assertDirectError(await exchange(code), 400, 'invalid_grant');
+		});
+
+		test('再利用すると、発行済みのトークンも失効する', async () => {
+			const code = await getCode(alice);
+			const { access_token: token } = await (await exchange(code)).json() as any;
+			assert.strictEqual((await getProfile(token)).status, 200);
+			await assertDirectError(await exchange(code), 400, 'invalid_grant');
+			assert.strictEqual((await getProfile(token)).status, 401);
 		});
 	});
 
 	describe('通常のスコープ', () => {
+		const normalParams = { scope: 'read:account', resource: undefined, redirect_uri: 'http://localhost/callback' };
+
+		beforeEach(() => {
+			clientMetadata.client_uri = clientOrigin;
+		});
+
 		test('canUseMcpやresourceがなくても、従来どおり発行できる', async () => {
 			for (const value of [undefined, 'https://example.com/']) {
-				const res = await exchange(await getCode(bob, { scope: 'read:account', resource: value }), { resource: value });
+				const params = { ...normalParams, resource: value };
+				const res = await exchange(await getCode(bob, params), params);
 				assert.strictEqual(res.status, 200);
 				const { access_token: token } = await res.json() as any;
 				assert.strictEqual((await api('i', {}, { token, bearer: true })).status, 200);
@@ -368,10 +434,19 @@ describe('MCPのOAuth', () => {
 			}
 		});
 
+		test('従来どおり、ループバックのポート番号の違いとclient_uriの省略を許容しない', async () => {
+			assert.strictEqual((await authorize(normalParams)).status, 200);
+			await assertDirectError(await authorize({ ...normalParams, redirect_uri: redirectUri }), 400, 'invalid_request');
+			delete clientMetadata.client_uri;
+			await assertDirectError(await authorize(normalParams), 400, 'invalid_request');
+		});
+
 		test('MCPサーバー向けには発行しない', async () => {
-			assertRedirectedError(await authorize({ scope: 'read:account' }), 'invalid_target');
-			const code = await getCode(alice, { scope: 'read:account', resource: undefined });
-			await assertDirectError(await exchange(code), 400, 'invalid_target');
+			const res = await authorize({ ...normalParams, resource });
+			assert.strictEqual(res.status, 302);
+			assert.strictEqual(new URL(res.headers.get('location')!).searchParams.get('error'), 'invalid_target');
+			const code = await getCode(alice, normalParams);
+			await assertDirectError(await exchange(code, { redirect_uri: normalParams.redirect_uri }), 400, 'invalid_target');
 		});
 	});
 });

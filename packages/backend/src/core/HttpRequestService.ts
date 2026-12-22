@@ -324,6 +324,9 @@ export class HttpRequestService {
 			timeout?: number,
 			size?: number,
 			isLocalAddressAllowed?: boolean,
+			// #region shrimpia
+			redirect?: 'follow' | 'manual',
+			// #endregion
 		} = {},
 		extra: HttpRequestSendOptions = {
 			throwErrorWhenResponseNotOk: true,
@@ -346,6 +349,9 @@ export class HttpRequestService {
 				},
 				body: args.body,
 				size: args.size ?? 10 * 1024 * 1024,
+				// #region shrimpia
+				redirect: args.redirect,
+				// #endregion
 				agent: (url) => this.getAgentByUrl(url, false, isLocalAddressAllowed),
 				signal: controller.signal,
 			});

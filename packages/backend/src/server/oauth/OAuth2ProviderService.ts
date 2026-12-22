@@ -181,11 +181,10 @@ function parseMicroformats(doc: htmlParser.HTMLElement, baseUrl: string, id: str
 
 // #region shrimpia
 /**
- * 登録済みの `redirect_uri` と一致するかどうか。ループバックだけはポート番号の違いを許容する。
+ * 登録済みの `redirect_uri` と、ループバックのポート番号を除いて一致するかどうか。
  * https://datatracker.ietf.org/doc/html/rfc8252#section-7.3
  */
-function matchesRedirectUri(registered: string, requested: string): boolean {
-	if (registered === requested) return true;
+function matchesRedirectUriExceptLoopbackPort(registered: string, requested: string): boolean {
 	if (!URL.canParse(requested)) return false;
 
 	// URLとして解釈し直すと表記の違いまで許容してしまうため、文字列のままポート番号だけを取り除いて比べる
@@ -194,20 +193,18 @@ function matchesRedirectUri(registered: string, requested: string): boolean {
 }
 // #endregion
 
-async function discoverClientInformation(logger: Logger, httpRequestService: HttpRequestService, id: string, /* #region shrimpia */ rejectHttpRedirect: boolean /* #endregion */): Promise<ClientInformation> {
+async function discoverClientInformation(logger: Logger, httpRequestService: HttpRequestService, id: string, /* #region shrimpia */ requiresCimd: boolean /* #endregion */): Promise<ClientInformation> {
 	try {
 		const res = await httpRequestService.send(id, {
 			size: UNTRUSTED_HTML_MAX_LENGTH,
+			// #region shrimpia
+			// https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document
+			// "The authorization server MUST NOT automatically follow HTTP redirects
+			// when retrieving the client registration information."
+			// 追跡しないと3xxは失敗の応答として扱われる
+			...(requiresCimd ? { redirect: 'manual', headers: { Accept: 'application/json' } } : {}),
+			// #endregion
 		});
-
-		// #region shrimpia オープンリダイレクトを使って他のクライアントになりすませないようにする
-		// https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document
-		// "The authorization server MUST NOT automatically follow HTTP redirects
-		// when retrieving the client registration information."
-		if (rejectHttpRedirect && res.redirected) {
-			throw new InvalidRequestError('client_id must not redirect to another URL');
-		}
-		// #endregion
 
 		const redirectUris: string[] = [];
 		let name = id;
@@ -220,12 +217,17 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 		// look for an exact match of the given redirect_uri in the request against the list of
 		// redirect_uris discovered after resolving any relative URLs."
 		const linkHeader = res.headers.get('link');
-		if (linkHeader) {
+		if (linkHeader && /* #region shrimpia */ !requiresCimd /* #endregion */) {
 			redirectUris.push(...httpLinkHeader.parse(linkHeader).get('rel', 'redirect_uri').map(link => link.uri));
 		}
 
 		const contentType = res.headers.get('content-type');
 		const mediaType = contentType ? contentType.split(';')[0].trim() : null;
+		// #region shrimpia ユーザーのファイルを配信するサイトの文書を、クライアント情報として信用しない
+		if (requiresCimd && mediaType !== 'application/json') {
+			throw new InvalidRequestError('client_id must point to a JSON client metadata document');
+		}
+		// #endregion
 		if (mediaType === 'application/json') {
 			// Client discovery via JSON document (11 July 2024 spec)
 			// https://indieauth.spec.indieweb.org/#client-metadata
@@ -250,11 +252,18 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 
 			// https://indieauth.spec.indieweb.org/#client-metadata-li-1
 			// "The client_uri MUST be a prefix of the client_id."
-			// #region shrimpia RFC 7591やMCPでは必須でないため、省略を許容する
-			if (json.client_uri != null && (typeof json.client_uri !== 'string' || !id.startsWith(json.client_uri))) {
+			// #region shrimpia MCPの仕様では必須でないため、省略を許容する
+			const omitsClientUri = requiresCimd && json.client_uri == null;
+			if (!omitsClientUri && (!json.client_uri || !id.startsWith(json.client_uri))) {
 			// #endregion
 				throw new InvalidRequestError('client_uri is not a prefix of client_id');
 			}
+
+			// #region shrimpia MCPの仕様では必須
+			if (requiresCimd && (typeof json.client_name !== 'string' || !Array.isArray(json.redirect_uris))) {
+				throw new InvalidRequestError('client_name and redirect_uris are required in the client metadata document');
+			}
+			// #endregion
 
 			if (typeof json.client_name === 'string') {
 				name = json.client_name;
@@ -499,11 +508,22 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 		// Require the redirect URI to be included in an explicit list, per
 		// https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-4.1.3
-		// #region shrimpia ループバックのポート番号の違いを許容する
-		if (!redirectUriValue || !clientInfo.redirectUris.some(uri => matchesRedirectUri(uri, redirectUriValue))) {
+		// #region shrimpia MCPのクライアントは起動のたびに待ち受けるポートが変わるため、ループバックのポート番号の違いを許容する
+		const isMcpRequest = includesMcpScope(requestedScope);
+		if (!redirectUriValue || !(clientInfo.redirectUris.includes(redirectUriValue) ||
+			(isMcpRequest && clientInfo.redirectUris.some(uri => matchesRedirectUriExceptLoopbackPort(uri, redirectUriValue))))) {
 		// #endregion
 			throw new InvalidRequestError('Invalid redirect_uri');
 		}
+
+		// #region shrimpia MCPの仕様では、ループバック以外はHTTPSが必須。アプリ独自のスキームは許容する
+		if (isMcpRequest) {
+			const { protocol, hostname } = new URL(redirectUriValue);
+			if (protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+				throw new InvalidRequestError('redirect_uri must use HTTPS unless it is a loopback address');
+			}
+		}
+		// #endregion
 
 		return {
 			clientInfo,

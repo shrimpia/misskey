@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithAnimBg>
 	<div :class="$style.formContainer">
 		<div :class="$style.form">
+			<!-- #region shrimpia requiresMcpと、提供元・移動先の表示を追加 -->
 			<MkAuthConfirm
 				ref="authRoot"
 				:name="name"
@@ -17,7 +18,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@accept="onAccept"
 				@deny="onDeny"
 			>
-				<!-- #region shrimpia -->
 				<template #consentAdditionalInfo>
 					<div class="_gaps_s" :class="$style.hosts">
 						<div v-if="clientHost">
@@ -31,8 +31,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<MkInfo v-if="isLoopback" warn>{{ i18n.ts._auth.redirectToLoopbackWarning }}</MkInfo>
 				</template>
-				<!-- #endregion -->
 			</MkAuthConfirm>
+			<!-- #endregion -->
 		</div>
 	</div>
 </PageWithAnimBg>
@@ -53,8 +53,8 @@ if (transactionIdMeta) {
 
 const name = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-name"]')?.content;
 const logo = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-logo"]')?.content;
-// #region shrimpia misskey-jsのpermissionsにはMCPスコープがないため、文言の有無で絞り込む
-const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ').filter((p): p is keyof typeof i18n.ts._permissions => Object.hasOwn(i18n.ts._permissions, p)) ?? [];
+// #region shrimpia backendが有効なスコープだけを渡す。見えないまま許可させないよう、ここでは絞り込まない
+const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ') ?? [];
 const requiresMcp = permissions.some(p => p.startsWith('mcp:'));
 
 const clientId = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-id"]')?.content;
