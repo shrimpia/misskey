@@ -9947,6 +9947,22 @@ export interface Locale extends ILocale {
          * ダイレクトメッセージを閲覧する
          */
         "read:chat": string;
+        /**
+         * MCPで自分のプロフィールを見る
+         */
+        "mcp:profile:read": string;
+        /**
+         * MCPで自分のノートを見る
+         */
+        "mcp:notes:read": string;
+        /**
+         * MCPで自分のPlayを見る
+         */
+        "mcp:flash:read": string;
+        /**
+         * MCPで自分のページを見る
+         */
+        "mcp:pages:read": string;
     };
     "_auth": {
         /**
@@ -10001,6 +10017,22 @@ export interface Locale extends ILocale {
          * このアプリケーションは既にアクセスが許可されています。
          */
         "alreadyAuthorized": string;
+        /**
+         * アプリの提供元
+         */
+        "clientHost": string;
+        /**
+         * 許可したあとの移動先
+         */
+        "redirectHost": string;
+        /**
+         * お使いの端末で動いているアプリに接続します。自分で接続を始めた場合だけ許可してください。
+         */
+        "redirectToLoopbackWarning": string;
+        /**
+         * このアカウントではMCPを利用できません。利用できるかどうかは、サーバーのロールで決まります。
+         */
+        "mcpNotAllowed": string;
     };
     "_antennaSources": {
         /**

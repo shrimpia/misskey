@@ -2618,6 +2618,12 @@ _permissions:
   "write:report-abuse": "違反を報告する"
   "write:chat": "ダイレクトメッセージを操作する"
   "read:chat": "ダイレクトメッセージを閲覧する"
+  # region shrimpia
+  "mcp:profile:read": "MCPで自分のプロフィールを見る"
+  "mcp:notes:read": "MCPで自分のノートを見る"
+  "mcp:flash:read": "MCPで自分のPlayを見る"
+  "mcp:pages:read": "MCPで自分のページを見る"
+  # endregion
 
 _auth:
   shareAccessTitle: "アプリへのアクセス許可"
@@ -2633,6 +2639,12 @@ _auth:
   pleaseLogin: "アプリケーションにアクセス許可を与えるには、ログインが必要です。"
   byClickingYouWillBeRedirectedToThisUrl: "アクセスを許可すると、自動で以下のURLに遷移します"
   alreadyAuthorized: "このアプリケーションは既にアクセスが許可されています。"
+  # region shrimpia
+  clientHost: "アプリの提供元"
+  redirectHost: "許可したあとの移動先"
+  redirectToLoopbackWarning: "お使いの端末で動いているアプリに接続します。自分で接続を始めた場合だけ許可してください。"
+  mcpNotAllowed: "このアカウントではMCPを利用できません。利用できるかどうかは、サーバーのロールで決まります。"
+  # endregion
 
 _antennaSources:
   all: "全てのノート"

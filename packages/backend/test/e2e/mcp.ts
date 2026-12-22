@@ -214,7 +214,7 @@ describe('/mcp', () => {
 		test('トークンなしは401', async () => {
 			const res = await getProfile(null);
 			assert.strictEqual(res.status, 401);
-			assert.strictEqual(res.headers.get('www-authenticate'), 'Bearer realm="Misskey"');
+			assert.strictEqual(res.headers.get('www-authenticate'), 'Bearer realm="Misskey", resource_metadata="http://misskey.local/.well-known/oauth-protected-resource/mcp", scope="mcp:profile:read"');
 		});
 
 		test('MCP用以外のトークンは401', async () => {
