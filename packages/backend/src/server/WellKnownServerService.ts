@@ -15,6 +15,9 @@ import type { MiUser } from '@/models/User.js';
 import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
+// #region shrimpia
+import { generateMcpResourceMetadata } from './mcp/metadata.js';
+// #endregion
 import { NodeinfoServerService } from './NodeinfoServerService.js';
 import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
 import type { FindOptionsWhere } from 'typeorm';
@@ -110,6 +113,13 @@ export class WellKnownServerService {
 		fastify.get('/.well-known/oauth-authorization-server', async () => {
 			return this.oauth2ProviderService.generateRFC8414();
 		});
+
+		// #region shrimpia
+		// パスのない /.well-known/oauth-protected-resource は、サーバー全体を表すリソースのものになるため用意しない (RFC 9728 3.3)
+		fastify.get('/.well-known/oauth-protected-resource/mcp', async () => {
+			return generateMcpResourceMetadata(this.config);
+		});
+		// #endregion
 
 		fastify.get('/.well-known/change-password', async (request, reply) => {
 			const redirectUri = new URL('/settings/security', this.config.url);

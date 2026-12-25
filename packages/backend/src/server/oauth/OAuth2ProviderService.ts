@@ -16,6 +16,9 @@ import {
 	InvalidGrantError,
 	InvalidRequestError,
 	InvalidScopeError,
+	// #region shrimpia
+	InvalidTargetError,
+	// #endregion
 	OAuthProviderError,
 	UnsupportedGrantTypeError,
 	UnsupportedResponseTypeError,
@@ -36,6 +39,12 @@ import { StatusError } from '@/misc/status-error.js';
 import { parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
+// #region shrimpia
+import { RoleService } from '@/core/RoleService.js';
+import { includesMcpScope, mcpScopes } from '@/misc/mcp-scopes.js';
+import { getMcpResourceUrl } from '@/server/mcp/metadata.js';
+import { discardResponseBody } from '@/core/HttpRequestService.js';
+// #endregion
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
 // TODO: Consider migrating to @node-oauth/oauth2-server once
@@ -124,6 +133,9 @@ interface AuthorizationRequestSeed {
 	requestedScope: string[];
 	codeChallenge?: string;
 	codeChallengeMethod?: string;
+	// #region shrimpia
+	resource?: string | string[];
+	// #endregion
 }
 
 interface AuthorizationTransaction {
@@ -168,10 +180,31 @@ function parseMicroformats(doc: htmlParser.HTMLElement, baseUrl: string, id: str
 	return { name, logo };
 }
 
-async function discoverClientInformation(logger: Logger, httpRequestService: HttpRequestService, id: string): Promise<ClientInformation> {
+// #region shrimpia
+/**
+ * 登録済みの `redirect_uri` と、ループバックのポート番号を除いて一致するかどうか。
+ * https://datatracker.ietf.org/doc/html/rfc8252#section-7.3
+ */
+function matchesRedirectUriExceptLoopbackPort(registered: string, requested: string): boolean {
+	if (!URL.canParse(requested)) return false;
+
+	// URLとして解釈し直すと表記の違いまで許容してしまうため、文字列のままポート番号だけを取り除いて比べる
+	const loopback = /^(http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])):\d+(?=[/?])/;
+	return registered.replace(loopback, '$1') === requested.replace(loopback, '$1');
+}
+// #endregion
+
+async function discoverClientInformation(logger: Logger, httpRequestService: HttpRequestService, id: string, /* #region shrimpia */ requiresCimd: boolean /* #endregion */): Promise<ClientInformation> {
 	try {
 		const res = await httpRequestService.send(id, {
 			size: UNTRUSTED_HTML_MAX_LENGTH,
+			// #region shrimpia
+			// https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document
+			// "The authorization server MUST NOT automatically follow HTTP redirects
+			// when retrieving the client registration information."
+			// 追跡しないと3xxは失敗の応答として扱われる
+			...(requiresCimd ? { redirect: 'manual', headers: { Accept: 'application/json' } } : {}),
+			// #endregion
 		});
 
 		const redirectUris: string[] = [];
@@ -185,13 +218,19 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 		// look for an exact match of the given redirect_uri in the request against the list of
 		// redirect_uris discovered after resolving any relative URLs."
 		const linkHeader = res.headers.get('link');
-		if (linkHeader) {
+		if (linkHeader && /* #region shrimpia */ !requiresCimd /* #endregion */) {
 			redirectUris.push(...httpLinkHeader.parse(linkHeader).get('rel', 'redirect_uri').map(link => link.uri));
 		}
 
 		const contentType = res.headers.get('content-type');
 		const mediaType = contentType ? contentType.split(';')[0].trim() : null;
-		if (mediaType === 'application/json') {
+		// #region shrimpia ユーザーのファイルを配信するサイトの文書を、クライアント情報として信用しない
+		if (requiresCimd && (res.status !== 200 || mediaType?.toLowerCase() !== 'application/json')) {
+			discardResponseBody(res);
+			throw new InvalidRequestError('client_id must point to a JSON client metadata document');
+		}
+		// #endregion
+		if (/* #region shrimpia */ requiresCimd || /* #endregion */ mediaType === 'application/json') {
 			// Client discovery via JSON document (11 July 2024 spec)
 			// https://indieauth.spec.indieweb.org/#client-metadata
 			// "Clients SHOULD have a JSON [RFC7159] document at their client_id URL containing
@@ -201,7 +240,7 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			const json = await res.json() as {
 				client_id: string;
 				client_name?: string;
-				client_uri: string;
+				client_uri?: string;
 				logo_uri?: string;
 				redirect_uris?: string[];
 			};
@@ -215,9 +254,18 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 
 			// https://indieauth.spec.indieweb.org/#client-metadata-li-1
 			// "The client_uri MUST be a prefix of the client_id."
-			if (!json.client_uri || !id.startsWith(json.client_uri)) {
+			// #region shrimpia MCPの仕様では必須でないため、省略を許容する
+			const omitsClientUri = requiresCimd && json.client_uri == null;
+			if (!omitsClientUri && (!json.client_uri || (requiresCimd && typeof json.client_uri !== 'string') || !id.startsWith(json.client_uri))) {
+			// #endregion
 				throw new InvalidRequestError('client_uri is not a prefix of client_id');
 			}
+
+			// #region shrimpia MCPの仕様では必須
+			if (requiresCimd && (typeof json.client_name !== 'string' || !Array.isArray(json.redirect_uris))) {
+				throw new InvalidRequestError('client_name and redirect_uris are required in the client metadata document');
+			}
+			// #endregion
 
 			if (typeof json.client_name === 'string') {
 				name = json.client_name;
@@ -415,6 +463,9 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
 		private htmlTemplateService: HtmlTemplateService,
+		// #region shrimpia
+		private roleService: RoleService,
+		// #endregion
 		loggerService: LoggerService,
 	) {
 		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5);
@@ -455,13 +506,26 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		}
 
 		// Find client information from the remote.
-		const clientInfo = await discoverClientInformation(this.#logger, this.httpRequestService, clientUrl.href);
+		const clientInfo = await discoverClientInformation(this.#logger, this.httpRequestService, clientUrl.href, /* #region shrimpia */ includesMcpScope(requestedScope) /* #endregion */);
 
 		// Require the redirect URI to be included in an explicit list, per
 		// https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-4.1.3
-		if (!redirectUriValue || !clientInfo.redirectUris.includes(redirectUriValue)) {
+		// #region shrimpia MCPのクライアントは起動のたびに待ち受けるポートが変わるため、ループバックのポート番号の違いを許容する
+		const isMcpRequest = includesMcpScope(requestedScope);
+		if (!redirectUriValue || !(clientInfo.redirectUris.includes(redirectUriValue) ||
+			(isMcpRequest && clientInfo.redirectUris.some(uri => matchesRedirectUriExceptLoopbackPort(uri, redirectUriValue))))) {
+		// #endregion
 			throw new InvalidRequestError('Invalid redirect_uri');
 		}
+
+		// #region shrimpia MCPの仕様では、ループバック以外はHTTPSが必須。アプリ独自のスキームは許容する
+		if (isMcpRequest) {
+			const { protocol, hostname } = new URL(redirectUriValue);
+			if (protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+				throw new InvalidRequestError('redirect_uri must use HTTPS unless it is a loopback address');
+			}
+		}
+		// #endregion
 
 		return {
 			clientInfo,
@@ -471,14 +535,52 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 			requestedScope,
 			codeChallenge,
 			codeChallengeMethod,
+			// #region shrimpia
+			resource: params.resource,
+			// #endregion
 		};
 	}
 
+	// #region shrimpia
+	/**
+	 * `resource` パラメーター (RFC 8707) が、スコープの利用先と一致するか確認する。
+	 * MCPスコープでは必須。通常のスコープでは、MCPサーバーを指定した場合だけ拒否する。
+	 */
+	#validateResource(resource: string | string[] | undefined, scopes: string[]): void {
+		const resources = Array.isArray(resource) ? resource : resource != null ? [resource] : [];
+		const isMcpResource = (value: string) => URL.canParse(value) && new URL(value).href === getMcpResourceUrl(this.config);
+
+		if (includesMcpScope(scopes)) {
+			if (resources.length !== 1 || !isMcpResource(resources[0])) {
+				throw new InvalidTargetError('`resource` parameter must be the MCP server when requesting MCP scopes');
+			}
+		} else if (resources.some(isMcpResource)) {
+			throw new InvalidTargetError('MCP scopes are required to access the MCP server');
+		}
+	}
+
+	/** MCPスコープを要求している場合に、ユーザーがMCPを使えるか確認する。rootや管理者も例外にしない */
+	async #canGrantScopes(userId: string, scopes: string[]): Promise<boolean> {
+		if (!includesMcpScope(scopes)) return true;
+		return (await this.roleService.getUserPolicies(userId)).canUseMcp;
+	}
+	// #endregion
+
 	#finalizeAuthorizationRequest(seed: AuthorizationRequestSeed): AuthorizationRequest {
-		const scopes = [...new Set(seed.requestedScope)].filter(scope => (<readonly string[]>kinds).includes(scope));
+		// #region shrimpia MCPスコープを受け付ける。通常のスコープと混在したトークンはどこでも使えないため、発行前に拒否する
+		const isMcpRequest = includesMcpScope(seed.requestedScope);
+		if (isMcpRequest && seed.requestedScope.some(scope => (<readonly string[]>kinds).includes(scope))) {
+			throw new InvalidScopeError('MCP scopes cannot be requested together with other scopes', seed.requestedScope.join(' '));
+		}
+		const knownScopes: readonly string[] = isMcpRequest ? mcpScopes : kinds;
+		const scopes = [...new Set(seed.requestedScope)].filter(scope => knownScopes.includes(scope));
+		// #endregion
 		if (!seed.requestedScope.length || !scopes.length) {
 			throw new InvalidScopeError('`scope` parameter has no known scope', seed.requestedScope.join(' '));
 		}
+		// #region shrimpia
+		this.#validateResource(seed.resource, scopes);
+		// #endregion
 
 		// Require PKCE parameters.
 		// Recommended by https://indieauth.spec.indieweb.org/#authorization-request, but also prevents downgrade attack:
@@ -532,6 +634,10 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 			service_documentation: 'https://misskey-hub.net',
 			code_challenge_methods_supported: ['S256'],
 			authorization_response_iss_parameter_supported: true,
+			// #region shrimpia
+			client_id_metadata_document_supported: true,
+			token_endpoint_auth_methods_supported: ['none'],
+			// #endregion
 		};
 	}
 
@@ -572,6 +678,10 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					clientName: clientInfo.name,
 					clientLogo: clientInfo.logo ?? undefined,
 					scope: authorizationRequest.scopes,
+					// #region shrimpia
+					clientId: clientInfo.id,
+					redirectUri: authorizationRequest.redirectUri,
+					// #endregion
 				}));
 			} catch (error) {
 				const OAuthProviderError = normalizeOAuthProviderError(error);
@@ -618,6 +728,11 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 				this.#logger.info(`Checking the user before sending authorization code to ${transaction.client.id}`);
 				const user = await this.#findUserByLoginToken(loginToken);
+				// #region shrimpia
+				if (!await this.#canGrantScopes(user.id, transaction.request.scopes)) {
+					throw createForbiddenAccessDenied('You are not allowed to use MCP on this server');
+				}
+				// #endregion
 
 				this.#logger.info(`Sending authorization code on behalf of user ${user.id} to ${transaction.client.id} through ${transaction.request.redirectUri}, with scope: [${transaction.request.scopes}]`);
 
@@ -709,6 +824,14 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				if (!challengeResult) {
 					throw new InvalidGrantError('grant request is invalid');
 				}
+
+				// #region shrimpia
+				this.#validateResource(body.resource, granted.scopes);
+				// 認可コードの発行後に、利用できなくなっている場合がある
+				if (!await this.#canGrantScopes(granted.userId, granted.scopes)) {
+					throw new InvalidGrantError('grant request is invalid');
+				}
+				// #endregion
 
 				const accessToken = secureRndstr(128);
 				const now = new Date();

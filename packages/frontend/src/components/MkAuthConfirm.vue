@@ -58,11 +58,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div>{{ name ? i18n.tsx._auth.permission({ name }) : i18n.ts._auth.permissionAsk }}</div>
 				<div :class="$style.permissionListWrapper">
 					<ul :class="$style.permissionList">
-						<li v-for="p in permissions" :key="p">{{ i18n.ts._permissions[p] }}</li>
+						<!-- #region shrimpia 文言のないスコープも隠さない -->
+						<li v-for="p in permissions" :key="p">{{ (i18n.ts._permissions as Record<string, string>)[p] ?? p }}</li>
+						<!-- #endregion -->
 					</ul>
 				</div>
 			</div>
 			<slot name="consentAdditionalInfo"></slot>
+			<!-- #region shrimpia -->
+			<MkInfo v-if="mcpNotAllowed" warn>{{ i18n.ts._auth.mcpNotAllowed }}</MkInfo>
+			<!-- #endregion -->
 			<div>
 				<div :class="$style.accountSelectorLabel">
 					{{ i18n.ts._auth.scopeUser }} <button class="_textButton" @click="clickBackToAccountSelect">{{ i18n.ts.switchAccount }}</button>
@@ -79,7 +84,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div class="_buttonsCenter">
 				<MkButton rounded @click="clickCancel">{{ i18n.ts.reject }}</MkButton>
-				<MkButton rounded gradate @click="clickAccept">{{ i18n.ts.accept }}</MkButton>
+				<!-- #region shrimpia MCPを利用できないアカウントでは許可できないようにする -->
+				<MkButton rounded gradate :disabled="mcpNotAllowed" @click="clickAccept">{{ i18n.ts.accept }}</MkButton>
+				<!-- #endregion -->
 			</div>
 		</div>
 		<div v-else-if="phase === 'success'" key="success" :class="$style.root" class="_gaps_s">
@@ -118,6 +125,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+// #region shrimpia
+import MkInfo from '@/components/MkInfo.vue';
+// #endregion
 import { $i } from '@/i.js';
 import { getAccounts, getAccountWithSigninDialog, getAccountWithSignupDialog } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
@@ -128,7 +138,11 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 const props = defineProps<{
 	name?: string;
 	icon?: string;
-	permissions?: (typeof Misskey.permissions[number])[];
+	// #region shrimpia MCPスコープを受け付ける
+	permissions?: string[];
+	/** `true` の場合、MCPを利用できないアカウントでは許可できないようにする */
+	requiresMcp?: boolean;
+	// #endregion
 	manualWaiting?: boolean;
 	waitOnDeny?: boolean;
 }>();
@@ -215,8 +229,31 @@ function clickAddAccount(ev: PointerEvent) {
 	}], ev.currentTarget ?? ev.target);
 }
 
-function clickChooseAccount() {
+// #region shrimpia
+const mcpNotAllowed = ref(false);
+
+/** @returns 確認に失敗した場合は `false` */
+async function checkMcpPolicy(token: string): Promise<boolean> {
+	waiting.value = true;
+	try {
+		const me = await misskeyApi('i', {}, token);
+		mcpNotAllowed.value = !me.policies.canUseMcp;
+		return true;
+	} catch {
+		os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+		return false;
+	} finally {
+		waiting.value = false;
+	}
+}
+// #endregion
+
+async function clickChooseAccount() {
 	if (selectedUser.value === null) return;
+
+	// #region shrimpia
+	if (props.requiresMcp && !await checkMcpPolicy(users.value.get(selectedUser.value)!.token)) return;
+	// #endregion
 
 	phase.value = 'consent';
 }

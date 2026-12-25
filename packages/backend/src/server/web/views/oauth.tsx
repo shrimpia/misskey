@@ -11,6 +11,10 @@ export function OAuthPage(props: CommonProps<{
 	clientName: string;
 	clientLogo?: string;
 	scope: string[];
+	// #region shrimpia
+	clientId: string;
+	redirectUri: string;
+	// #endregion
 }>) {
 
 	//- Should be removed by the page when it loads, so that it won't needlessly
@@ -23,6 +27,10 @@ export function OAuthPage(props: CommonProps<{
 				<meta name="misskey:oauth:client-name" content={props.clientName} />
 				{props.clientLogo ? <meta name="misskey:oauth:client-logo" content={props.clientLogo} /> : null}
 				<meta name="misskey:oauth:scope" content={props.scope.join(' ')} />
+				{/* #region shrimpia */}
+				<meta name="misskey:oauth:client-id" content={props.clientId} />
+				<meta name="misskey:oauth:redirect-uri" content={props.redirectUri} />
+				{/* #endregion */}
 			</>
 		);
 	}

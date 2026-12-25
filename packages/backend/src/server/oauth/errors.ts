@@ -46,6 +46,15 @@ export class InvalidScopeError extends OAuthProviderError {
 	}
 }
 
+// #region shrimpia
+/** https://datatracker.ietf.org/doc/html/rfc8707#section-2 */
+export class InvalidTargetError extends OAuthProviderError {
+	constructor(description = '`resource` parameter is invalid') {
+		super('invalid_target', description);
+	}
+}
+// #endregion
+
 export class UnsupportedGrantTypeError extends OAuthProviderError {
 	constructor(description = 'unsupported grant type requested') {
 		super('unsupported_grant_type', description);

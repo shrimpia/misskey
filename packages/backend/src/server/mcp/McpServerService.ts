@@ -21,6 +21,7 @@ import { ApiCallService } from '@/server/api/ApiCallService.js';
 import { AuthenticateService, AuthenticationError } from '@/server/api/AuthenticateService.js';
 import endpoints from '@/server/api/endpoints.js';
 import { ApiError } from '@/server/api/error.js';
+import { getMcpResourceMetadataUrl, getMcpResourceUrl, mcpToolScopes } from './metadata.js';
 import { mcpTools } from './tools.js';
 import type { McpTool, McpToolContext } from './define-tool.js';
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify';
@@ -167,11 +168,20 @@ export class McpServerService {
 			onerror: err => this.logger.debug(`MCP request error: ${err.message}`),
 		});
 
-		const response = await handler.fetch(new Request(new URL('/mcp', this.config.url), {
+		const response = await handler.fetch(new Request(getMcpResourceUrl(this.config), {
 			method: 'POST',
 			headers,
 			signal: abortController.signal,
-		}), { parsedBody: request.body });
+		}), {
+			parsedBody: request.body,
+			// スコープ不足の応答に載せるURLを伝えるためのもの。トークンは渡さない
+			authInfo: {
+				token: '',
+				clientId: '',
+				scopes: caller.token.permission,
+				resourceMetadataUrl: getMcpResourceMetadataUrl(this.config),
+			},
+		});
 
 		// Fastifyは応答のヘッダーを優先するため、onRequestで設定した値がSDKに上書きされないようにする
 		response.headers.set('Cache-Control', 'no-store');
@@ -248,9 +258,10 @@ export class McpServerService {
 	/** @param invalidToken トークンが送られてきたが無効だった場合は `true` */
 	@bindThis
 	private sendUnauthorized(reply: FastifyReply, invalidToken: boolean): FastifyReply {
+		const challenge = `Bearer realm="Misskey", resource_metadata="${getMcpResourceMetadataUrl(this.config)}", scope="${mcpToolScopes.join(' ')}"`;
 		reply.header('WWW-Authenticate', invalidToken
-			? 'Bearer realm="Misskey", error="invalid_token", error_description="A valid MCP token is required."'
-			: 'Bearer realm="Misskey"');
+			? `${challenge}, error="invalid_token", error_description="A valid MCP token is required."`
+			: challenge);
 		return this.sendError(reply, 401, JSON_RPC_REJECTED, 'Authentication failed. A valid MCP token is required.');
 	}
 
