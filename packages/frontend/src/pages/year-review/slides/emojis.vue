@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<h2 :class="$style.heading">あなたが申請した絵文字</h2>
-	<div :class="$style.list">
+	<div :class="[$style.list, { [$style.dense]: columns !== undefined }]" :style="{ '--columns': columns }">
 		<div v-for="(name, i) in review.requestedEmojis" :key="name" :class="$style.item" :style="{ animationDelay: `${Math.min(i * 0.2, 3)}s` }">
 			<MkCustomEmoji :name="name" :normal="true" :fallbackToImage="true" :class="$style.emoji"/>
 			<div :class="$style.name">:{{ name }}:</div>
@@ -18,7 +18,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import type { SlideProps } from '../types.js';
 
-defineProps<SlideProps>();
+const props = defineProps<SlideProps>();
+
+// 数が多いときは、1画面に収まるように格子状に縮めて並べる
+const count = props.review.requestedEmojis.length;
+const columns = count > 8 ? Math.max(3, Math.ceil(Math.sqrt(count * 0.7))) : undefined;
 </script>
 
 <style lang="scss" module>
@@ -61,6 +65,34 @@ defineProps<SlideProps>();
 .name {
 	font-size: 3.5cqw;
 	overflow-wrap: anywhere;
+}
+
+.dense {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	grid-auto-rows: minmax(0, 14cqh);
+	gap: 1.5cqh 2cqw;
+	margin-top: 2cqh;
+
+	.item {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		min-height: 0;
+	}
+
+	.emoji {
+		flex: 1;
+		min-height: 0;
+	}
+
+	.name {
+		max-width: 100%;
+		overflow: clip;
+		font-size: 2.5cqw;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 }
 
 @keyframes appear {
