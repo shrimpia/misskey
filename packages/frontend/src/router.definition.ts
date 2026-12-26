@@ -614,6 +614,16 @@ export const ROUTE_DEF = [{
 	path: '/events',
 	component: page(() => import('@/pages/event-calendar.vue')),
 }, {
+	// #region shrimpia 1年の振り返り
+	path: '/year-review/:year',
+	component: page(() => import('@/pages/year-review/index.vue')),
+	query: {
+		mock: 'mock',
+		slide: 'slide',
+	},
+	loginRequired: true,
+	// #endregion
+}, {
 	// テスト用リダイレクト設定。ログイン中ユーザのプロフィールにリダイレクトする
 	path: '/redirect-test',
 	redirect: $i ? `@${$i.username}` : '/',
