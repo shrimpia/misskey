@@ -17,7 +17,7 @@ const GAP = 1;
 
 /**
  * 単語を重ならないように配置する。重みの大きいものから中心に置き、らせん状に空きを探す。
- * 入りきらない単語は結果に含めない。
+ * 入りきらない単語があれば、すべて入るまで全体を縮める。読めない大きさになるなら、残りは結果に含めない。
  *
  * @param words - 重みの大きい順に並んだ単語。
  * @param height - 領域の幅を 100 としたときの高さ。
@@ -29,6 +29,21 @@ export function layoutWordCloud(
 	measure: (text: string) => number,
 	minSize = 3.5,
 	maxSize = 17,
+): PlacedWord[] {
+	let placed: PlacedWord[] = [];
+	for (let scale = 1; scale > 0.45; scale *= 0.93) {
+		placed = placeWords(words, height, measure, minSize * scale, maxSize * scale);
+		if (placed.length === words.length) break;
+	}
+	return placed;
+}
+
+function placeWords(
+	words: { text: string; weight: number }[],
+	height: number,
+	measure: (text: string) => number,
+	minSize: number,
+	maxSize: number,
 ): PlacedWord[] {
 	const placed: PlacedWord[] = [];
 	const boxes: Box[] = [];

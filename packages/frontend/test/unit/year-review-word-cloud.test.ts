@@ -26,6 +26,11 @@ describe('layoutWordCloud', () => {
 		}
 	});
 
+	test('重みの差が小さく全体が大きくなるときは、すべて入るまで縮める', () => {
+		const flat = Array.from({ length: 40 }, (_, i) => ({ text: '単語'.repeat(1 + i % 2), weight: 1 - i * 0.018 }));
+		expect(layoutWordCloud(flat, 130, measure)).toHaveLength(flat.length);
+	});
+
 	test('長すぎる単語は幅に収まるまで縮める', () => {
 		const [word] = layoutWordCloud([{ text: 'あ'.repeat(40), weight: 1 }], 130, measure);
 		expect(word.size * 40).toBeLessThanOrEqual(100);
