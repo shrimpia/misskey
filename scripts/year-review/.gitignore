@@ -1,3 +1,5 @@
 # 手順の途中でできる、ユーザーの情報を含むファイル
 /emoji-requests.json
+/result.tsv
 /publish.sql
+/publish-me.sql

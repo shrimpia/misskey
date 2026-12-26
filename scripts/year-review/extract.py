@@ -163,6 +163,65 @@ def make_handlers(since: bytes, until: bytes):
 	}
 
 
+class OnlyUser:
+	"""1人のローカルユーザーと、その人が直接関わった行だけを通す。動作確認で他の人のデータを取り込まないために使う。"""
+
+	def __init__(self, username: str):
+		self.username = username.lower().encode()
+		self.id: bytes | None = None
+		self.notes: set[bytes] = set()
+		self.files: set[bytes] = set()
+		self.related_notes: set[bytes] = set()
+		self.related_users: set[bytes] = set()
+
+	def accepts(self, dest: bytes, values: tuple[bytes, ...]) -> bool:
+		if dest == b'yr."user"':
+			if values[2] == b't' and values[1].lower() == self.username:
+				self.id = values[0]
+				self.related_users.add(self.id)
+			return True
+		if dest == b'yr.emoji':
+			return True
+		if self.id is None:
+			sys.exit('対象のユーザーが見つからない。user テーブルを最初に流しているか確認する')
+
+		if dest == b'yr.note_author':
+			if values[1] == self.id:
+				self.notes.add(values[0])
+			return True
+		if dest == b'yr.note':
+			if values[1] != self.id:
+				return False
+			self.files.update(values[6].strip(b'{}').split(b','))
+			return True
+		if dest == b'yr.interaction':
+			related = self.id in values[1:3]
+			if related:
+				self.related_users.update(values[1:3])
+			return related
+		if dest == b'yr.reaction':
+			related = values[0] == self.id or values[2] in self.notes
+			if related:
+				self.related_users.add(values[0])
+				self.related_notes.add(values[2])
+			return related
+		if dest == b'yr.file':
+			return True
+		return self.id in values
+
+	def accepts_late(self, dest: bytes, line: bytes) -> bool:
+		"""すべて読み終えるまで要否が分からない行を選ぶ。yr.note_author を yr."user" より先に渡す。"""
+		first, *rest = line.rstrip(b'\n').split(b'\t')
+		if dest == b'yr.note_author':
+			if first not in self.related_notes:
+				return False
+			self.related_users.add(rest[0])
+			return True
+		if dest == b'yr.file':
+			return first in self.files
+		return dest != b'yr."user"' or first in self.related_users
+
+
 # ID から日時を読み取るテーブル
 TIMED_TABLES = (b'user', b'note', b'note_reaction')
 
@@ -171,10 +230,12 @@ def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument('--since', default='2026-01-01', help='開始日 (JST、この日を含む)')
 	parser.add_argument('--until', default='2026-12-31', help='終了日 (JST、この日を含まない)')
+	parser.add_argument('--only-user', metavar='USERNAME', help='このローカルユーザーに関わる行だけを出力する。user テーブルを最初に流す必要がある')
 	args = parser.parse_args()
 
 	since, until = (id_time(datetime.fromisoformat(x).replace(tzinfo=JST)) for x in (args.since, args.until))
 	handlers = make_handlers(since, until)
+	only = OnlyUser(args.only_user) if args.only_user else None
 
 	src = sys.stdin.buffer
 	# COPY は同時に1つのテーブルにしか流せないので、出力先ごとに一時ファイルへ溜めておく
@@ -213,6 +274,8 @@ def main():
 			if total == 1 and table in TIMED_TABLES and len(record['id']) not in (10, 16):
 				sys.exit(f'aid / aidx 以外の ID 形式には対応していない: {table.decode()}')
 			for dest, values in handle(record):
+				if only is not None and not only.accepts(dest, values):
+					continue
 				if dest not in spools:
 					spools[dest] = tempfile.TemporaryFile()
 				spools[dest].write(b'\t'.join(values) + b'\n')
@@ -228,10 +291,13 @@ def main():
 	out = sys.stdout.buffer
 	out.write(SCHEMA.encode())
 	out.write(f"INSERT INTO yr.period VALUES ('{args.since}', '{args.until}');\n".encode())
-	for dest, spool in spools.items():
+	for dest, spool in sorted(spools.items(), key=lambda x: x[0] == b'yr."user"'):
 		out.write(b'COPY ' + dest + b' FROM stdin;\n')
 		spool.seek(0)
-		shutil.copyfileobj(spool, out, 1 << 20)
+		if only is None:
+			shutil.copyfileobj(spool, out, 1 << 20)
+		else:
+			out.writelines(line for line in spool if only.accepts_late(dest, line))
 		out.write(b'\\.\n')
 	out.write(ACTIVITY.encode())
 

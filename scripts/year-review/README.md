@@ -3,73 +3,158 @@
 本番のバックアップから「1年の振り返り」の表示用データを作り、本番のレジストリに登録するまでの手順。
 集計はすべてローカルで行い、本番のサーバーには最後の登録だけを流す。
 
+コマンドはすべて `scripts/year-review` で、上から順に実行する。
+
+## 個人情報の扱い
+
+集計用の DB には、全ユーザーの投稿の本文 (ダイレクトと CW 付きを除く) が入る。
+
+- 集計用の DB と、本文を読むコンテナは、外部と通信できない状態 (`--network none`) で動かす。
+- 本文や `publish.sql` を、チャットや AI などの外部のサービスに貼らない。相談するときは、人数や件数だけにする。
+- 終わったら「後片付け」まで行う。
+
 ## 準備
 
 ```bash
 cd scripts/year-review
-
-# 外部と通信できない、集計専用の PostgreSQL
-docker run -d --name misskey-year-review-db --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18-alpine
-docker exec misskey-year-review-db createdb -U postgres work
-
-# 単語の抽出に使う Sudachi
 docker build -t year-review-words .
 
+# 前に作ったものが残っていれば、中のデータごと消して作り直す
+docker rm -f -v misskey-year-review-db
+docker run -d --name misskey-year-review-db --network none --shm-size=2g -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18-alpine
+sleep 10
+docker exec misskey-year-review-db createdb -U postgres work
+```
+
+新しいターミナルを開くたびに、次の2行を実行する。
+
+```bash
+set -o pipefail
 db() { docker exec -i misskey-year-review-db psql -q -U postgres -d work "$@"; }
 ```
 
 ## 1. バックアップから必要な行だけを取り込む
 
-`pg_dump` のテキスト形式を渡す。圧縮されていれば `zcat` などで展開しながら流す。
+`DUMP` にバックアップの絶対パスを入れる。何度流しても、前の結果は消えて作り直される。
 
 ```bash
-python3 extract.py < backup.sql | db
+DUMP=/mnt/c/Users/xelti/Downloads/postgres_backup_2026-12-26_03-00-01.dump
+
+docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump:ro" postgres:18-alpine \
+  pg_restore --data-only -n public -t user -t note -t note_reaction -t drive_file -t following -t blocking -t muting -t emoji -f - /backup.dump \
+  | python3 extract.py | db -f -; echo "終了コード $?"
 ```
 
-期間は既定で 2026-01-01 から 2026-12-30 まで (JST)。`--since` と `--until` で変えられる。
+確認すること:
+
+- `終了コード 0` と表示される。
+- `blocking` `drive_file` `emoji` `following` `muting` `note` `note_reaction` `user` の8つの行数が表示される。
+  12月26日のバックアップでは、`note` が約8,700万行、`note_reaction` が約1億1,500万行だった。
+
+バックアップを最後まで読むのに30分前後、そのあと DB に入れるのにさらに時間がかかる。行数の表示が全部出たあとも、`終了コード` が出るまで待つ。
+途中の一時ファイルと DB で、ディスクを数十GB使う。
+
+期間は既定で 2026-01-01 から 2026-12-30 まで (JST)。`extract.py` の `--since` と `--until` で変えられる。
+
+途中で止めるときは、Ctrl+C のあとに `docker rm -f year-review-restore` も実行する。
 
 ## 2. 対象者の基準を決める
 
 ```bash
-db < survey.sql
+db -f - < survey.sql
 ```
+
+確認すること:
+
+- 「基準ごとの対象人数」で、知らせたい人数に近い基準を探す。
+- 「境界付近にいる人」で、「この人には見せたい」と思う人が対象外になっていないかを見る。
 
 ## 3. 集計する
 
+決めた基準を `min_days` (活動日数の下限) と `min_posts` (投稿数の下限) に入れる。
+
 ```bash
-# min_days は活動日数、min_posts は投稿数の下限
 db -v min_days=30 -v min_posts=10 -f - < aggregate.sql
 
-db -f - < words-input.sql | docker run --rm -i --network none -v "$PWD:/app:ro" year-review-words python /app/words.py | db
+db -f - < words-input.sql | docker run --rm -i --network none -v "$PWD:/app:ro" year-review-words python /app/words.py | db -f -
 ```
 
-対象者の基準を変えたときは、この節から後をすべてやり直す。
+1つ目は、同じ規模の仮のデータで5分半かかった。2つ目は数分の見込み。
+
+基準を変えたときは、この節から後をすべてやり直す。
 
 ## 4. 申請した絵文字を加える
 
 ポータルのリポジトリの `packages/backend` で、2026年に申請されて採用された絵文字を取り出す。
+D1 全体のエクスポートにはトークンが含まれるので使わない。
 
 ```bash
 npx wrangler d1 execute portal --remote --json --command "SELECT u.username, e.name, e.created_at FROM emoji_request e JOIN user u ON u.id = e.user_id WHERE e.status = 'approved' AND e.created_at >= 1767193200000 AND e.created_at < 1798642800000" > emoji-requests.json
 ```
 
-`scripts/year-review` に戻って取り込む。
+できたファイルを `scripts/year-review` に置いて取り込む。
 
 ```bash
-python3 requested-emojis.py < emoji-requests.json | db
+python3 requested-emojis.py < emoji-requests.json | db -f -
 ```
 
-## 5. 本番に登録する
+## 5. 結果を確認する
 
 ```bash
-db -f - < export.sql | python3 publish.py > publish.sql
+db -f - < check.sql
 ```
 
-できた `publish.sql` を、本番の Misskey のデータベースに `psql` で流す。すでに登録があれば置き換える。
+確認すること:
+
+- 「食い違う人数」が 0 になっている。
+- 「数字の範囲」に、ありえない値がない。
+- 「多くの人のワードクラウドに出てくる言葉」に、意味のない言葉が並んでいない。並んでいたら `words.py` の `STOP_WORDS` に足して、手順3の2つ目のコマンドからやり直す。
+- 「よく接したユーザー」に出てくるアカウントに、bot が混ざっていない。
+
+## 6. 本番に登録する
+
+登録用の SQL を作る。
+
+```bash
+db -f - < export.sql > result.tsv
+python3 publish.py < result.tsv > publish.sql
+```
+
+先に自分のぶんだけを登録して、本番の画面で確認する。
+
+```bash
+MY_ID=$(db -Atc "SELECT id FROM yr.\"user\" WHERE is_local AND lower(username) = 'lutica'")
+grep "^$MY_ID"$'\t' result.tsv | python3 publish.py > publish-me.sql
+```
+
+本番の Misskey のデータベースに `psql` で `publish-me.sql` を流し、`/year-review/2026` を開いて確認する。
+問題がなければ、同じように `publish.sql` を流す。
+
+どちらも、ファイルに含まれる人のデータだけを置き換えるので、何度流してもよい。
+対象者を減らして登録し直すときは、外れた人のデータが残らないように `python3 publish.py --replace-all` で作る。
+
+## 本番の集計
+
+試すのは手元にあるバックアップでよいが、最後は 12月31日 0時 (JST) より後に取ったバックアップと、取り直した `emoji-requests.json` を使って、手順1からやり直す。
+
+## 1人ぶんだけで試す
+
+手順1の代わりに次を実行すると、その人が直接関わった行だけを取り込む。
+
+```bash
+docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump:ro" postgres:18-alpine \
+  sh -ec 'pg_restore --data-only -n public -t user -f - /backup.dump; pg_restore --data-only -n public -t note -t note_reaction -t drive_file -t following -t blocking -t muting -t emoji -f - /backup.dump' \
+  | python3 extract.py --only-user lutica | db -f -; echo "終了コード $?"
+```
+
+最初にユーザーを特定するためにバックアップを2回読むので、35分ほどかかる。
+ほかの人の投稿が入らないので、手順2の人数は意味を持たず、言葉の重みも使った回数だけで決まる。
 
 ## 後片付け
 
 ```bash
 docker rm -f -v misskey-year-review-db
-rm emoji-requests.json publish.sql
+rm -f emoji-requests.json result.tsv publish.sql publish-me.sql
 ```
+
+ダウンロードしたバックアップも、不要になったら削除する。

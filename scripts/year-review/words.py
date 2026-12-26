@@ -148,8 +148,7 @@ def main():
 		if not scores:
 			continue
 		words = [
-			# 1語だけ突出しても他が潰れないように、差を縮める
-			{'text': spellings[user_id][key].most_common(1)[0][0], 'weight': round(math.sqrt(score / scores[0][0]), 3)}
+			{'text': spellings[user_id][key].most_common(1)[0][0], 'weight': round(score / scores[0][0], 3)}
 			for score, key in scores
 		]
 		value = json.dumps(words, ensure_ascii=False).replace('\\', '\\\\')
