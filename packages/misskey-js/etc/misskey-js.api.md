@@ -2069,6 +2069,8 @@ declare namespace entities {
         IWebhooksShowResponse,
         IWebhooksTestRequest,
         IWebhooksUpdateRequest,
+        IYearReviewRequest,
+        IYearReviewResponse,
         InviteCreateResponse,
         InviteDeleteRequest,
         InviteLimitResponse,
@@ -2909,6 +2911,12 @@ type IWebhooksTestRequest = operations['i___webhooks___test']['requestBody']['co
 
 // @public (undocumented)
 type IWebhooksUpdateRequest = operations['i___webhooks___update']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IYearReviewRequest = operations['i___year-review']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IYearReviewResponse = operations['i___year-review']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type MeDetailed = components['schemas']['MeDetailed'];

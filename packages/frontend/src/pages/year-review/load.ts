@@ -7,21 +7,19 @@ import type { YearReview, YearReviewData } from './types.js';
 import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const REGISTRY_SCOPE = ['client', 'yearReview'];
-
 /** 指定した年の振り返りを取得する。データがなければ null を返す */
-export async function loadYearReview(year: string): Promise<YearReview | null> {
+export async function loadYearReview(year: number): Promise<YearReview | null> {
 	const $i = ensureSignin();
 
 	let data: YearReviewData;
 	try {
-		data = await misskeyApi('i/registry/get', { scope: REGISTRY_SCOPE, key: year }) as unknown as YearReviewData;
+		data = await misskeyApi('i/year-review', { year }) as unknown as YearReviewData;
 	} catch (err) {
-		if ((err as { code?: string }).code === 'NO_SUCH_KEY') return null;
+		if ((err as { code?: string }).code === 'NO_SUCH_YEAR_REVIEW') return null;
 		throw err;
 	}
 
-	// 締め切り後に消えたり見えなくなったりした投稿とユーザーは、順位を詰めて除く
+	// 締め切り後に消えたり見えなくなったりした投稿と、消えたりブロックやミュートをしたりしたユーザーは、順位を詰めて除く
 	const [notes, users] = await Promise.all([
 		Promise.all(data.notes.map(async ({ noteId, ...counts }) => {
 			try {
@@ -33,7 +31,9 @@ export async function loadYearReview(year: string): Promise<YearReview | null> {
 		})),
 		data.users.length > 0 ? misskeyApi('users/show', { userIds: data.users.map(x => x.userId) }) : [],
 	]);
-	const usersById = new Map(users.map(user => [user.id, user]));
+	const usersById = new Map(users
+		.filter(user => !(user.isBlocking || user.isBlocked || user.isMuted || user.isSuspended))
+		.map(user => [user.id, user]));
 
 	return {
 		...data,

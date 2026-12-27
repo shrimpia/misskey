@@ -9,10 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.item">
 		<div :class="$style.rank">{{ index + 1 }}位</div>
 		<div :class="$style.note" inert>
-			<Mfm :text="item.note.cw ?? item.note.text ?? ''" :author="item.note.user" :emojiUrls="item.note.emojis" :class="$style.text"/>
+			<Mfm :text="text" :author="item.note.user" :emojiUrls="item.note.emojis" :class="[$style.text, { [$style.shortened]: image != null }]"/>
 			<img v-if="image" :src="image" alt="" :class="$style.image">
 		</div>
-		<div :class="$style.counts">
+		<div :class="$style.counts" aria-hidden="true">
 			<span><i class="ti ti-mood-smile"></i> {{ number(item.reactionCount) }}</span>
 			<span><i class="ti ti-repeat"></i> {{ number(item.renoteCount) }}</span>
 		</div>
@@ -33,6 +33,10 @@ const item = computed(() => props.review.notes[index.value]);
 const image = computed(() => {
 	if (item.value.note.cw != null) return null;
 	return item.value.note.files?.find(file => !file.isSensitive && file.thumbnailUrl != null)?.thumbnailUrl;
+});
+const text = computed(() => {
+	const { cw, text, files } = item.value.note;
+	return cw ?? text ?? (image.value == null && files?.length ? '(ファイルだけの投稿)' : '');
 });
 </script>
 
@@ -60,6 +64,7 @@ const image = computed(() => {
 }
 
 .rank {
+	flex-shrink: 0;
 	color: var(--primary);
 	font-size: 16cqw;
 	font-weight: bold;
@@ -67,6 +72,10 @@ const image = computed(() => {
 }
 
 .note {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	box-sizing: border-box;
 	padding: 20px;
 	border-radius: var(--MI-radius);
 	background: var(--panel);
@@ -75,6 +84,7 @@ const image = computed(() => {
 
 .text {
 	display: -webkit-box;
+	flex-shrink: 0;
 	overflow: clip;
 	font-size: 4.5cqw;
 	overflow-wrap: anywhere;
@@ -87,9 +97,15 @@ const image = computed(() => {
 	}
 }
 
+/* 画像と合わせて画面に収まるようにする */
+.shortened {
+	-webkit-line-clamp: 4;
+}
+
 .image {
 	display: block;
 	width: 100%;
+	min-height: 0;
 	max-height: 30cqh;
 	margin-top: 12px;
 	object-fit: contain;
@@ -98,6 +114,7 @@ const image = computed(() => {
 .counts {
 	display: flex;
 	justify-content: center;
+	flex-shrink: 0;
 	gap: 8cqw;
 	font-size: 6cqw;
 	font-weight: bold;

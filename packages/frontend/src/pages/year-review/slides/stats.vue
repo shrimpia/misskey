@@ -37,7 +37,7 @@ const items: Item[] = [
 	{ label: '送ったリアクション', value: stats.reactionsSent, unit: '回' },
 	{ label: 'もらったリアクション', value: stats.reactionsReceived, unit: '回' },
 	{ label: '投稿した文字数', value: stats.characters, unit: '文字' },
-	{ label: '投稿したファイル', value: Number(fileSize), unit: fileUnit, digits: fileSize.split('.')[1]?.length },
+	{ label: '投稿したファイル', value: Number(fileSize), unit: fileUnit || 'B', digits: fileSize.split('.')[1]?.length },
 ];
 
 function countUp(item: Item, i: number) {

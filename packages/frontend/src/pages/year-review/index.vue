@@ -35,38 +35,45 @@ const review = shallowRef<YearReview | null>(null);
 const fetching = ref(true);
 const failed = ref(false);
 
-let active = true;
+const fullPath = router.getCurrentFullPath();
+let active = false;
+let loadId = 0;
 let closePlayer: (() => void) | null = null;
 
 async function init() {
+	const id = ++loadId;
 	fetching.value = true;
 	failed.value = false;
 	try {
+		let result: YearReview | null;
 		if (_DEV_ && props.mock != null) {
 			const { createMockYearReview } = await import('./mock.js');
-			review.value = createMockYearReview(Number(props.year));
+			result = createMockYearReview(Number(props.year));
 		} else {
-			review.value = await loadYearReview(props.year);
+			const year = Number(props.year);
+			result = Number.isSafeInteger(year) ? await loadYearReview(year) : null;
 		}
+		if (id !== loadId) return;
+		review.value = result;
 		openPlayer();
 	} catch (err) {
+		if (id !== loadId) return;
 		console.error(err);
 		failed.value = true;
-	} finally {
-		fetching.value = false;
 	}
+	fetching.value = false;
 }
 
 /** 投稿フォームなどを上に重ねられるよう、ほかのダイアログと同じ場所に描画する */
 function openPlayer() {
-	if (!active || closePlayer != null || review.value == null) return;
+	if (closePlayer != null || review.value == null) return;
 	const { dispose } = os.popup(XPlayer, {
 		review: review.value,
 		initialSlide: props.slide,
 	}, {
 		close: () => {
 			disposePlayer();
-			router.pushByPath('/');
+			router.replaceByPath('/');
 		},
 	});
 	closePlayer = dispose;
@@ -77,19 +84,33 @@ function disposePlayer() {
 	closePlayer = null;
 }
 
+/** ページはキャッシュされるので、表示されるたびに取得し直す */
+function enter() {
+	if (active) return;
+	active = true;
+	init();
+}
+
 function leave() {
 	active = false;
+	loadId++;
 	disposePlayer();
 }
 
-onActivated(() => {
-	active = true;
-	openPlayer();
-});
+onActivated(enter);
 onDeactivated(leave);
 onBeforeUnmount(leave);
 
-init();
+// ページを重ねて表示する設定では、ほかのページに移っても onDeactivated が呼ばれない
+router.useListener('change', () => {
+	if (router.getCurrentFullPath() === fullPath) {
+		enter();
+	} else {
+		leave();
+	}
+});
+
+enter();
 
 definePage(computed(() => ({
 	title: `${props.year}年の振り返り`,

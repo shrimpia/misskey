@@ -81,7 +81,11 @@ const showsNote = words.filter(word => word.count <= DIMMED_COUNT).length >= wor
 }
 
 .dimmed {
-	color: #7a7a7a;
+	color: #6a6464;
+}
+
+:global(html[data-color-scheme=dark]) .dimmed {
+	color: #858085;
 }
 
 .note {

@@ -26,6 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@pointerleave="releaseHold"
 	@contextmenu.prevent
 >
+	<div :class="$style.announcement" aria-live="polite">{{ announcement }}</div>
+
 	<XBackground :class="$style.background" :column="current.column" :row="index - current.column" :columns="columns" :rows="rows"/>
 
 	<div :class="$style.stage">
@@ -114,6 +116,10 @@ const heldAt = ref<number | null>(null);
 const hidden = ref(window.document.hidden);
 
 const current = computed(() => slides[index.value]);
+const announcement = computed(() => {
+	const { def, page } = current.value;
+	return typeof def.label === 'function' ? def.label(props.review, page) : def.label;
+});
 const paused = computed(() => pausedByUser.value || heldAt.value != null || hidden.value);
 
 function getProgress(i: number) {
@@ -211,10 +217,11 @@ function tick(time: number) {
 	frame = window.requestAnimationFrame(tick);
 	const delta = lastTime == null ? 0 : time - lastTime;
 	lastTime = time;
-	if (paused.value) return;
+	// 更新のお知らせなどのダイアログが上に重なっている間は、裏で進めない
+	if (paused.value || current.value.duration == null || rootEl.value?.closest('[inert]') != null) return;
 
 	elapsed.value += delta;
-	if (current.value.duration != null && elapsed.value >= current.value.duration) next();
+	if (elapsed.value >= current.value.duration) next();
 }
 
 onMounted(() => {
@@ -300,6 +307,14 @@ onBeforeUnmount(() => {
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
 	touch-action: manipulation;
+}
+
+.announcement {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: clip;
+	clip-path: inset(50%);
 }
 
 /* スライドの中では cqw / cqh で、この枠を基準にした大きさを指定できる */
