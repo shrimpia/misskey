@@ -63,7 +63,7 @@ export function createMockYearReview(year: number): YearReview {
 		notes: texts.map((text, i) => ({ note: mockNote(me, `mock${i}`, text), reactionCount: 86 - i * 13, renoteCount: 21 - i * 4 })),
 		dailyPosts: mockDailyPosts(year),
 		requestedEmojis: Array.from({ length: 32 }, (_, i) => emojiNames[i % emojiNames.length]),
-		words: words.map((text, i) => ({ text, weight: 1 / (1 + i * 0.18) })),
+		words: words.map((text, i) => ({ text, count: Math.max(2, Math.round(60 * 0.89 ** i)) })),
 		users: ['ひとりめ', 'ふたりめ', 'さんにんめ', '名前がとっても長いよにんめのユーザー', 'ごにんめ'].map((name, i) => ({ ...me, id: `mock${i}`, name, username: `user${i + 1}` })),
 		stats: { posts: 2178, reactionsSent: 5310, reactionsReceived: 4096, characters: 98765, fileBytes: 1_234_567_890 },
 	};

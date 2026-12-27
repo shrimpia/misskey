@@ -6,9 +6,9 @@
 \set ON_ERROR_STOP on
 \pset footer off
 
-\echo '== 項目ごとの、データがある人数と件数 (表示の下限に届かない人は、そのスライドが飛ばされる)'
-SELECT s.name AS "項目", count(*) AS "人数", min(jsonb_array_length(s.value)) AS "最少件数", max(jsonb_array_length(s.value)) AS "最多件数",
-	count(*) FILTER (WHERE jsonb_array_length(s.value) < CASE s.name WHEN 'words' THEN 10 WHEN 'reactions' THEN 3 ELSE 1 END) AS "下限に届かない人数"
+\echo '== 項目ごとの、データがある人数と件数 (データがない人と、表示の下限に届かない人は、そのスライドが飛ばされる)'
+SELECT s.name AS "項目", count(*) AS "人数", (SELECT count(*) FROM yr.target) - count(*) AS "データがない人数", min(jsonb_array_length(s.value)) AS "最少件数", max(jsonb_array_length(s.value)) AS "最多件数",
+	count(*) FILTER (WHERE jsonb_array_length(s.value) < CASE s.name WHEN 'words' THEN 5 WHEN 'reactions' THEN 3 ELSE 1 END) AS "下限に届かない人数"
 FROM yr.section s WHERE s.name <> 'stats' GROUP BY s.name ORDER BY s.name;
 
 \echo '== 数字の範囲'

@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-export type PlacedWord = {
-	text: string;
+type Word = { text: string; weight: number };
+
+export type PlacedWord<T extends Word = Word> = T & {
 	/** 中心の位置と文字の大きさ。いずれも領域の幅を 100 とした値 */
 	x: number;
 	y: number;
@@ -23,14 +24,14 @@ const GAP = 1;
  * @param height - 領域の幅を 100 としたときの高さ。
  * @param measure - 文字の大きさを 1 としたときの文字列の幅を返す関数。
  */
-export function layoutWordCloud(
-	words: { text: string; weight: number }[],
+export function layoutWordCloud<T extends Word>(
+	words: T[],
 	height: number,
 	measure: (text: string) => number,
 	minSize = 3.5,
 	maxSize = 17,
-): PlacedWord[] {
-	let placed: PlacedWord[] = [];
+): PlacedWord<T>[] {
+	let placed: PlacedWord<T>[] = [];
 	for (let scale = 1; scale > 0.45; scale *= 0.93) {
 		placed = placeWords(words, height, measure, minSize * scale, maxSize * scale);
 		if (placed.length === words.length) break;
@@ -38,14 +39,14 @@ export function layoutWordCloud(
 	return placed;
 }
 
-function placeWords(
-	words: { text: string; weight: number }[],
+function placeWords<T extends Word>(
+	words: T[],
 	height: number,
 	measure: (text: string) => number,
 	minSize: number,
 	maxSize: number,
-): PlacedWord[] {
-	const placed: PlacedWord[] = [];
+): PlacedWord<T>[] {
+	const placed: PlacedWord<T>[] = [];
 	const boxes: Box[] = [];
 
 	for (const word of words) {
@@ -64,7 +65,7 @@ function placeWords(
 			if (boxes.some(box => Math.abs(box.x - x) < (box.w + w) / 2 && Math.abs(box.y - y) < (box.h + h) / 2)) continue;
 
 			boxes.push({ x, y, w, h });
-			placed.push({ text: word.text, x, y, size });
+			placed.push({ ...word, x, y, size });
 			break;
 		}
 	}

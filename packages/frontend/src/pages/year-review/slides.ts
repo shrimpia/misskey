@@ -57,7 +57,7 @@ export const slideDefs: SlideDef[] = [{
 	id: 'words',
 	component: XWords,
 	duration: 8000,
-	isAvailable: review => review.words.length >= 10,
+	isAvailable: review => review.words.length >= 5,
 }, {
 	id: 'users',
 	component: XUsers,

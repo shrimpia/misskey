@@ -7,7 +7,6 @@ words-input.sql の出力を標準入力で受け取り、psql にそのまま�
 """
 
 import json
-import math
 import re
 import sys
 import tempfile
@@ -20,7 +19,7 @@ from sudachipy.sudachipy import build_user_dic
 
 MAX_WORDS = 40
 # 1つの言葉につき、これだけの数の投稿で使っていなければ「よく使った」とはみなさない
-MIN_POSTS = 3
+MIN_POSTS = 2
 
 UNESCAPE = {'n': '\n', 't': '\t', 'r': '\r', 'b': '\b', 'f': '\f', 'v': '\v'}
 
@@ -101,6 +100,24 @@ def extract_words(morphemes) -> set[tuple[str, str]]:
 	return words
 
 
+def count_words(posts: list[set[tuple[str, str]]]) -> tuple[Counter, dict[str, Counter]]:
+	"""言葉ごとに、使った投稿の数と、表示用の形の内訳を数える。"""
+	# 同じ表記でも、文脈によって違う言葉と判定されることがある。いちばん多い判定に揃える
+	readings: dict[str, Counter] = defaultdict(Counter)
+	for words in posts:
+		for key, text in words:
+			readings[text.lower()][key] += 1
+	keys = {text: counter.most_common(1)[0][0] for text, counter in readings.items()}
+
+	counts: Counter = Counter()
+	forms: dict[str, Counter] = defaultdict(Counter)
+	for words in posts:
+		counts.update({keys[text.lower()] for _, text in words})
+		for text in {text for _, text in words}:
+			forms[keys[text.lower()]][text] += 1
+	return counts, forms
+
+
 def main():
 	aliases: set[str] = set()
 	texts: dict[str, set[str]] = defaultdict(set)
@@ -121,17 +138,15 @@ def main():
 	with tempfile.TemporaryDirectory() as directory:
 		tokenizer = build_dictionary(aliases, Path(directory)).tokenizer()
 		for user_id, user_texts in texts.items():
-			counts: Counter = Counter()
-			forms: dict[str, Counter] = defaultdict(Counter)
+			posts = []
 			for text in user_texts:
 				# 1回に渡せる長さに上限があるので、行ごとに区切る
 				words = set()
 				for row in text.split('\n'):
 					for start in range(0, len(row), 10000):
 						words |= extract_words(tokenizer.tokenize(row[start:start + 10000], SplitMode.C))
-				counts.update({key for key, _ in words})
-				for key, form in words:
-					forms[key][form] += 1
+				posts.append(words)
+			counts, forms = count_words(posts)
 			user_counts.update(counts.keys())
 			if user_id in targets:
 				post_counts[user_id] = counts
@@ -140,17 +155,14 @@ def main():
 	out = sys.stdout
 	out.write("\\set ON_ERROR_STOP on\nDELETE FROM yr.section WHERE name = 'words';\nCOPY yr.section FROM stdin;\n")
 	for user_id, counts in post_counts.items():
-		# 使った投稿の数に、鯖の中で使う人が少ない言葉ほど大きくなる係数を掛ける
-		scores = sorted((
-			(count * math.log(1 + len(texts) / user_counts[key]), key)
-			for key, count in counts.items() if count >= MIN_POSTS
-		), key=lambda x: (-x[0], x[1]))[:MAX_WORDS]
-		if not scores:
+		# 使った投稿の多い順。同じ数なら、鯖の中で使う人が少ない言葉を優先する
+		keys = sorted(
+			(key for key, count in counts.items() if count >= MIN_POSTS),
+			key=lambda key: (-counts[key], user_counts[key], key),
+		)[:MAX_WORDS]
+		if not keys:
 			continue
-		words = [
-			{'text': spellings[user_id][key].most_common(1)[0][0], 'weight': round(score / scores[0][0], 3)}
-			for score, key in scores
-		]
+		words = [{'text': spellings[user_id][key].most_common(1)[0][0], 'count': counts[key]} for key in keys]
 		value = json.dumps(words, ensure_ascii=False).replace('\\', '\\\\')
 		out.write(f'{user_id}\twords\t{value}\n')
 	out.write('\\.\n')

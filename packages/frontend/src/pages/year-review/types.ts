@@ -17,8 +17,8 @@ export type YearReviewData = {
 	dailyPosts: number[];
 	/** 申請して採用された絵文字の名前 */
 	requestedEmojis: string[];
-	/** 重みの大きい順。weight は 0 から 1 */
-	words: { text: string; weight: number }[];
+	/** 多い順。count はその言葉を使った投稿の数で、2 以上 */
+	words: { text: string; count: number }[];
 	/** 順位の高い順 */
 	users: { userId: string }[];
 	stats: {
