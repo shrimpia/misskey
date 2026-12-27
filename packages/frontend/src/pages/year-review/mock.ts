@@ -43,7 +43,7 @@ function mockDailyPosts(year: number) {
 	});
 }
 
-/** デザイン確認用のダミーデータ。開発ビルドで `?mock` を付けたときだけ使う */
+/** 表示確認用のダミーデータ。URL に `?mock=1` を付けたときだけ使う */
 export function createMockYearReview(year: number): YearReview {
 	const me = ensureSignin();
 	const emojiNames = customEmojis.value.length > 0 ? customEmojis.value.map(emoji => emoji.name) : ['shrimp_dance', 'ebi_naruhodo', 'shimekiri'];

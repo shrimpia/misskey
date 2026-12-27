@@ -24,7 +24,7 @@ import { useRouter } from '@/router.js';
 
 const props = defineProps<{
 	year: string;
-	/** デザイン確認用。開発ビルドでのみ有効 */
+	/** 1 にすると、サーバーからデータを取得せずにダミーデータを表示する。サードパーティのクライアントでの表示確認にも使う */
 	mock?: string;
 	slide?: string;
 }>();
@@ -45,13 +45,15 @@ async function init() {
 	fetching.value = true;
 	failed.value = false;
 	try {
-		let result: YearReview | null;
-		if (_DEV_ && props.mock != null) {
-			const { createMockYearReview } = await import('./mock.js');
-			result = createMockYearReview(Number(props.year));
-		} else {
-			const year = Number(props.year);
-			result = Number.isSafeInteger(year) ? await loadYearReview(year) : null;
+		const year = Number(props.year);
+		let result: YearReview | null = null;
+		if (Number.isSafeInteger(year)) {
+			if (props.mock === '1') {
+				const { createMockYearReview } = await import('./mock.js');
+				result = createMockYearReview(year);
+			} else {
+				result = await loadYearReview(year);
+			}
 		}
 		if (id !== loadId) return;
 		review.value = result;
