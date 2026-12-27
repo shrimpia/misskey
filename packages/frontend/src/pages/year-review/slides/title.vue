@@ -104,6 +104,12 @@ const typed = computed(() => {
 	font-weight: bold;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+
+	/* 横長の絵文字だけで名前の欄が埋まらないようにする */
+	img {
+		max-width: 6em;
+		object-fit: contain;
+	}
 }
 
 .message {

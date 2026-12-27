@@ -80,6 +80,12 @@ defineProps<SlideProps>();
 .name {
 	font-size: 5cqw;
 	font-weight: bold;
+
+	/* 横長の絵文字だけで名前の欄が埋まらないようにする */
+	img {
+		max-width: 4em;
+		object-fit: contain;
+	}
 }
 
 .acct {

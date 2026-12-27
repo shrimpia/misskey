@@ -40,6 +40,7 @@ defineProps<SlideProps>();
 .list {
 	flex: 1;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: repeat(10, minmax(0, 1fr));
 	min-height: 0;
 	margin: 0;
@@ -72,6 +73,7 @@ defineProps<SlideProps>();
 }
 
 .count {
+	flex-shrink: 0;
 	font-size: 5cqw;
 	font-variant-numeric: tabular-nums;
 }

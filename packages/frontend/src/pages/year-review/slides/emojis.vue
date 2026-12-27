@@ -20,9 +20,9 @@ import type { SlideProps } from '../types.js';
 
 const props = defineProps<SlideProps>();
 
-// 数が多いときは、1画面に収まるように格子状に縮めて並べる
+// 横長の絵文字が1行に1つずつ並んでも収まる数を超えたら、格子状に縮めて並べる
 const count = props.review.requestedEmojis.length;
-const columns = count > 8 ? Math.max(3, Math.ceil(Math.sqrt(count * 0.7))) : undefined;
+const columns = count > 8 ? Math.max(3, Math.ceil(Math.sqrt(count * 0.7))) : count > 4 ? 2 : undefined;
 </script>
 
 <style lang="scss" module>

@@ -80,6 +80,11 @@ const image = computed(() => {
 	overflow-wrap: anywhere;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 8;
+
+	img {
+		max-width: 100%;
+		object-fit: contain;
+	}
 }
 
 .image {
