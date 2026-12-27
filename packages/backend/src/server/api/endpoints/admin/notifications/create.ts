@@ -56,8 +56,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.notificationService.createNotification(ps.userId, 'app', {
 				appAccessTokenId: null,
 				customBody: ps.body,
-				customHeader: ps.header ?? null,
-				customIcon: ps.icon ?? null,
+				customHeader: ps.header || null,
+				customIcon: ps.icon || null,
 			});
 		});
 	}
