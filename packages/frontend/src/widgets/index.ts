@@ -44,10 +44,9 @@ export const federationWidgets = [
 	'instanceCloud',
 ] as const;
 
-export const moderatorWidgets = [
-	'serverMetric',
-	'jobQueue',
-] as const satisfies readonly WidgetName[];
+// #region shrimpia サーバーメトリクスとジョブキューをモデレーター以外にも開放
+export const moderatorWidgets = [] as const satisfies readonly WidgetName[];
+// #endregion
 
 export const widgets = [
 	'profile',

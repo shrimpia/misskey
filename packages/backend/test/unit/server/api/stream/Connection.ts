@@ -55,8 +55,6 @@ describe('Connection.connectChannel', () => {
 
 	describe.each([
 		{ channel: 'admin', kind: 'read:admin:stream' },
-		{ channel: 'queueStats', kind: 'read:admin:queue' },
-		{ channel: 'serverStats', kind: 'read:admin:server-info' },
 	])('$channel', ({ channel, kind }) => {
 		test.each([
 			{ user: null, allowed: false },
@@ -77,6 +75,23 @@ describe('Connection.connectChannel', () => {
 			}
 		});
 	});
+
+	// #region shrimpia モデレーター以外のログインユーザーにも開放
+	describe.each(['queueStats', 'serverStats'])('%s', channel => {
+		test.each([
+			{ user: null, allowed: false },
+			{ user: 'member', allowed: true },
+			{ user: 'moderator', allowed: true },
+		])('user=$user, allowed=$allowed', async ({ user, allowed }) => {
+			const expected = allowed ? [connected] : [];
+			expect(await connect(channel, user)).toEqual(expected);
+			if (user != null) {
+				expect(await connect(channel, user, { permission: ['read:account'] })).toEqual(expected);
+				expect(await connect(channel, user, { permission: [] })).toEqual([]);
+			}
+		});
+	});
+	// #endregion
 
 	test('allows anonymous access to public channels', async () => {
 		expect(await connect('hashtag', null, { params: { q: [['test']] } })).toEqual([connected]);

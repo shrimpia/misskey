@@ -18,8 +18,9 @@ export class QueueStatsChannel extends Channel {
 	public readonly chName = 'queueStats';
 	public static shouldShare = true;
 	public static requireCredential = true as const;
-	public static requireModerator = true;
-	public static kind = 'read:admin:queue';
+	// #region shrimpia ウィジェットで使えるように、モデレーター以外のログインユーザーにも開放
+	public static kind = 'read:account';
+	// #endregion
 
 	constructor(
 		@Inject(REQUEST)
