@@ -7,6 +7,7 @@ words-input.sql の出力を標準入力で受け取り、psql にそのまま�
 """
 
 import json
+import math
 import re
 import sys
 import tempfile
@@ -19,7 +20,10 @@ from sudachipy.sudachipy import build_user_dic
 
 MAX_WORDS = 40
 # 1つの言葉につき、これだけの数の投稿で使っていなければ「よく使った」とはみなさない
-MIN_POSTS = 2
+MIN_POSTS = 3
+# 選んだ言葉がこの数に届かない人だけ、FALLBACK_MIN_POSTS 以上の投稿で使った言葉で補う
+ENOUGH_WORDS = 20
+FALLBACK_MIN_POSTS = 2
 
 UNESCAPE = {'n': '\n', 't': '\t', 'r': '\r', 'b': '\b', 'f': '\f', 'v': '\v'}
 
@@ -155,13 +159,16 @@ def main():
 	out = sys.stdout
 	out.write("\\set ON_ERROR_STOP on\nDELETE FROM yr.section WHERE name = 'words';\nCOPY yr.section FROM stdin;\n")
 	for user_id, counts in post_counts.items():
-		# 使った投稿の多い順。同じ数なら、鯖の中で使う人が少ない言葉を優先する
-		keys = sorted(
-			(key for key, count in counts.items() if count >= MIN_POSTS),
-			key=lambda key: (-counts[key], user_counts[key], key),
-		)[:MAX_WORDS]
+		# 使った投稿の数に、鯖の中で使う人が少ない言葉ほど大きくなる係数を掛ける
+		ranking = sorted(counts, key=lambda key: (-counts[key] * math.log(1 + len(texts) / user_counts[key]), key))
+		keys = [key for key in ranking if counts[key] >= MIN_POSTS][:MAX_WORDS]
+		if len(keys) < ENOUGH_WORDS:
+			fallback = [key for key in ranking if FALLBACK_MIN_POSTS <= counts[key] < MIN_POSTS]
+			keys += fallback[:ENOUGH_WORDS - len(keys)]
 		if not keys:
 			continue
+		# 表示するときは回数の多い順に並べる。同じ回数なら上の順番のまま
+		keys.sort(key=lambda key: -counts[key])
 		words = [{'text': spellings[user_id][key].most_common(1)[0][0], 'count': counts[key]} for key in keys]
 		value = json.dumps(words, ensure_ascii=False).replace('\\', '\\\\')
 		out.write(f'{user_id}\twords\t{value}\n')

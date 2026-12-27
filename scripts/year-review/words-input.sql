@@ -2,7 +2,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 --
 -- words.py に渡す、絵文字の別名と投稿の本文を書き出す。
--- 対象者以外 (other) の投稿は、その言葉を使う人が鯖全体でどれだけいるかを数えるためだけに使う。
+-- 対象者以外 (other) の投稿は、その言葉が鯖全体でどれだけ珍しいかを測るためだけに使う。
 
 \set ON_ERROR_STOP on
 COPY (
