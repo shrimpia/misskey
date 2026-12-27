@@ -60,21 +60,27 @@ docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump
 
 ## 2. 対象者の基準を決める
 
+対象者は、投稿数が `min_posts` 以上か、リアクション数が `min_reactions` 以上の人。純粋なリノートは投稿数に数えない。
+bot も対象に含める。凍結・削除済み・引っ越し済みの人は含めない。
+
 ```bash
-db -f - < survey.sql
+db -v min_posts=10 -v min_reactions=50 -f - < survey.sql
 ```
 
 確認すること:
 
 - 「基準ごとの対象人数」で、知らせたい人数に近い基準を探す。
 - 「境界付近にいる人」で、「この人には見せたい」と思う人が対象外になっていないかを見る。
+- 「対象になる bot」に、見せたい bot が入っている。
+
+この手順で作る表を手順3で使うので、基準が決まっていても必ず一度は実行する。
 
 ## 3. 集計する
 
-決めた基準を `min_days` (活動日数の下限) と `min_posts` (投稿数の下限) に入れる。
+決めた基準を `min_posts` と `min_reactions` に入れる。
 
 ```bash
-db -v min_days=30 -v min_posts=10 -f - < aggregate.sql
+db -v min_posts=10 -v min_reactions=50 -f - < aggregate.sql
 
 db -f - < words-input.sql | docker run --rm -i --network none -v "$PWD:/app:ro" year-review-words python /app/words.py | db -f -
 ```
@@ -109,7 +115,7 @@ db -f - < check.sql
 - 「食い違う人数」が 0 になっている。
 - 「数字の範囲」に、ありえない値がない。
 - 「多くの人のワードクラウドに出てくる言葉」に、意味のない言葉が並んでいない。並んでいたら `words.py` の `STOP_WORDS` に足して、手順3の2つ目のコマンドからやり直す。
-- 「よく接したユーザー」に出てくるアカウントに、bot が混ざっていない。
+- 「よく接したユーザー」に出てくるアカウントに、bot が混ざっていない。bot は対象者にはなるが、ほかの人の「よく接したユーザー」には出さない。
 
 ## 6. 本番に登録する
 

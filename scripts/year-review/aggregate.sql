@@ -1,20 +1,20 @@
 -- SPDX-FileCopyrightText: Ebise Lutica and GitHub Contributors
 -- SPDX-License-Identifier: AGPL-3.0-only
 --
--- 対象者ごとに、振り返りの各項目を集計する。extract.py の出力を流し込んだ DB で実行する。
--- 対象者の基準は `psql -v min_days=30 -v min_posts=10` のように変えられる。
+-- 対象者ごとに、振り返りの各項目を集計する。survey.sql を実行した DB で使う。
+-- 対象者は、投稿数かリアクション数のどちらかが下限以上の人。下限は `psql -v min_posts=10 -v min_reactions=50` のように変えられる。
 
 \set ON_ERROR_STOP on
 \pset footer off
 SET client_min_messages = warning;
 SET work_mem = '256MB';
-\if :{?min_days} \else \set min_days 30 \endif
 \if :{?min_posts} \else \set min_posts 10 \endif
+\if :{?min_reactions} \else \set min_reactions 50 \endif
 
 DROP TABLE IF EXISTS yr.target, yr.section, yr.popularity, yr.contact;
 
 CREATE TABLE yr.target AS
-SELECT id AS user_id, username, posts FROM yr.activity WHERE active_days >= :min_days AND posts >= :min_posts;
+SELECT id AS user_id, username, posts FROM yr.activity WHERE posts >= :min_posts OR reactions >= :min_reactions;
 ALTER TABLE yr.target ADD PRIMARY KEY (user_id);
 
 -- YearReviewData (packages/frontend/src/pages/year-review/types.ts) の項目を、1つずつ行にして持つ

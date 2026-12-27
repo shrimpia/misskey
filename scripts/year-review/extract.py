@@ -40,36 +40,6 @@ CREATE UNLOGGED TABLE yr.mute (muter_id text, mutee_id text);
 CREATE UNLOGGED TABLE yr.emoji (name text, aliases text[]);
 """
 
-# 今年活動したローカルユーザー。bot・凍結・削除済み・引っ越し済みを除く
-ACTIVITY = """\
-ANALYZE;
-CREATE TABLE yr.activity AS
-WITH days AS (
-	SELECT user_id, day FROM yr.note
-	UNION
-	SELECT user_id, day FROM yr.reaction
-),
-day_counts AS (
-	SELECT user_id, count(*) AS active_days, max(day) AS last_active FROM days GROUP BY user_id
-),
-note_counts AS (
-	SELECT user_id, count(*) FILTER (WHERE NOT is_renote) AS posts, count(*) FILTER (WHERE is_renote) AS renotes
-	FROM yr.note GROUP BY user_id
-),
-reaction_counts AS (
-	SELECT user_id, count(*) AS reactions FROM yr.reaction GROUP BY user_id
-)
-SELECT u.id, u.username, u.registered, d.active_days, d.last_active,
-	coalesce(n.posts, 0) AS posts, coalesce(n.renotes, 0) AS renotes, coalesce(r.reactions, 0) AS reactions
-FROM yr."user" u
-JOIN day_counts d ON d.user_id = u.id
-LEFT JOIN note_counts n ON n.user_id = u.id
-LEFT JOIN reaction_counts r ON r.user_id = u.id
-WHERE u.is_local AND NOT (u.is_bot OR u.is_suspended OR u.is_deleted OR u.is_moved);
-ANALYZE yr.activity;
-"""
-
-
 def id_time(jst: datetime) -> bytes:
 	"""aid / aidx の先頭8文字 (2000年からの経過ミリ秒のbase36) を作る。"""
 	n = int(jst.timestamp() * 1000) - TIME2000
@@ -299,7 +269,7 @@ def main():
 		else:
 			out.writelines(line for line in spool if only.accepts_late(dest, line))
 		out.write(b'\\.\n')
-	out.write(ACTIVITY.encode())
+	out.write(b'ANALYZE;\n')
 
 
 if __name__ == '__main__':
