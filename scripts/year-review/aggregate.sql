@@ -77,7 +77,8 @@ SELECT t.user_id, 'dailyPosts', jsonb_agg(coalesce(c.count, 0) ORDER BY d.day)
 FROM yr.target t CROSS JOIN days d LEFT JOIN counts c ON c.user_id = t.user_id AND c.day = d.day
 GROUP BY t.user_id;
 
--- よく接したユーザー。リプライ5・引用4・リノート3・リアクション1 の重みを、送った側と受けた側で別々に足す
+-- よく接したユーザー。リプライ5・引用4・リノート3・リアクション1 の重みを、送った側と受けた側で別々に足し、その調和平均を点数にする。
+-- 両方が大きく、釣り合っているほど高くなる。一方通行の相手は0点になり、釣り合いのある相手が足りないときだけ、送った量の多い順に入る
 CREATE TABLE yr.contact AS
 WITH actions AS (
 	SELECT actor_id, target_id, sum(CASE kind WHEN 'reply' THEN 5 WHEN 'quote' THEN 4 ELSE 3 END) AS points
@@ -97,7 +98,7 @@ summed AS (
 	FROM pairs JOIN yr.target USING (user_id) GROUP BY 1, 2
 )
 SELECT s.user_id, s.other_id, s.sent, s.received,
-	(sqrt(s.sent) + sqrt(s.received)) * CASE WHEN f1.follower_id IS NOT NULL AND f2.follower_id IS NOT NULL THEN 1.2 ELSE 1 END AS score
+	2.0 * s.sent * s.received / (s.sent + s.received) * CASE WHEN f1.follower_id IS NOT NULL AND f2.follower_id IS NOT NULL THEN 1.2 ELSE 1 END AS score
 FROM summed s
 JOIN yr."user" u ON u.id = s.other_id AND NOT (u.is_bot OR u.is_suspended OR u.is_deleted)
 LEFT JOIN yr.follow f1 ON f1.follower_id = s.user_id AND f1.followee_id = s.other_id
