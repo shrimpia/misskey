@@ -38,7 +38,7 @@ db() { docker exec -i misskey-year-review-db psql -q -U postgres -d work "$@"; }
 `DUMP` にバックアップの絶対パスを入れる。何度流しても、前の結果は消えて作り直される。
 
 ```bash
-DUMP=/mnt/c/Users/xelti/Downloads/postgres_backup_2026-12-26_03-00-01.dump
+DUMP=/path/to/postgres_backup.dump
 
 docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump:ro" postgres:18-alpine \
   pg_restore --data-only -n public -t user -t note -t note_reaction -t drive_file -t following -t blocking -t muting -t emoji -f - /backup.dump \
@@ -122,8 +122,7 @@ db -f - < check.sql
 登録用の SQL を作る。
 
 ```bash
-db -f - < export.sql > result.tsv
-python3 publish.py < result.tsv > publish.sql
+db -f - < export.sql > result.tsv && python3 publish.py < result.tsv > publish.sql
 ```
 
 振り返りの画面を含むバージョンが本番に反映されていることを確かめてから、先に自分のぶんだけを登録して、本番の画面で確認する。
@@ -167,6 +166,7 @@ python3 notify.py --origin "$ORIGIN" --send < result.tsv
 
 5秒に1人ずつ送るので、130人で11分ほどかかる。途中で止まっても、同じコマンドで続きから送れる。送り終えた人は `notified.txt` に残るので、全員に送り終えるまで消さない。
 アプリからの通知を受け取らない設定にしている人には届かない。
+通知の保存に失敗してもスクリプトには伝わらないので、送っている間はサーバーのエラーログも見ておく。
 
 終わったら、発行したアクセストークンを削除する。
 
@@ -192,6 +192,7 @@ docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump
 
 最初にユーザーを特定するためにバックアップを2回読むので、35分ほどかかる。
 ほかの人の投稿が入らないので、手順2の人数は意味を持たず、言葉も使った回数だけで選ばれる。
+その人によくリアクションした人も、不完全なデータのまま対象者に入る。手順6では `publish-me.sql` だけを使い、`publish.sql` は流さない。手順7の全員への送信も行わない。
 
 ## 後片付け
 

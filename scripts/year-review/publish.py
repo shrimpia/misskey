@@ -44,16 +44,16 @@ def main():
 
 	print(r'''\set ON_ERROR_STOP on
 BEGIN;
-CREATE TEMP TABLE year_review (id text, user_id text, value jsonb) ON COMMIT DROP;
+CREATE TEMP TABLE year_review (id text, user_id text PRIMARY KEY, value jsonb) ON COMMIT DROP;
 COPY year_review FROM stdin;''')
 	for i, (user_id, value) in enumerate(rows):
 		print(f'{now}{node}{base36(i, 4)}', user_id, value, sep='\t')
 	condition = '' if args.replace_all else ' AND "userId" IN (SELECT user_id FROM year_review)'
 	print(rf'''\.
 DELETE FROM registry_item WHERE domain IS NULL AND scope = '{{client,yearReview}}' AND key = '{year}'{condition};
--- 集計のあとに削除されたユーザーは飛ばす
+-- 集計のあとに削除・凍結されたユーザーは飛ばす
 INSERT INTO registry_item (id, "updatedAt", "userId", key, value, scope, domain)
-SELECT r.id, now(), r.user_id, '{year}', r.value, '{{client,yearReview}}', NULL FROM year_review r JOIN "user" u ON u.id = r.user_id;
+SELECT r.id, now(), r.user_id, '{year}', r.value, '{{client,yearReview}}', NULL FROM year_review r JOIN "user" u ON u.id = r.user_id AND NOT (u."isDeleted" OR u."isSuspended");
 COMMIT;''')
 	print(f'{year}年: {len(rows)}人分', file=sys.stderr)
 

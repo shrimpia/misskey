@@ -94,6 +94,9 @@ def make_handlers(since: bytes, until: bytes):
 		if r['replyUserId'] not in (NULL, r['userId']) and (is_local or r['replyUserHost'] == NULL):
 			yield b'yr.interaction', (b'reply', r['userId'], r['replyUserId'], r['replyId'])
 		if r['renoteUserId'] not in (NULL, r['userId']) and (is_local or r['renoteUserHost'] == NULL):
+			# フォロワー限定の引用は、された側から見えないことがある
+			if not is_renote and r['visibility'] == b'followers':
+				return
 			yield b'yr.interaction', (b'renote' if is_renote else b'quote', r['userId'], r['renoteUserId'], r['renoteId'])
 
 	def reaction(r):

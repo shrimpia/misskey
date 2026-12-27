@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -22,7 +23,18 @@ from pathlib import Path
 class ApiError(Exception):
 	def __init__(self, status: int, code: str | None):
 		super().__init__(f'HTTP {status} {code or ""}'.rstrip())
+		self.status = status
 		self.code = code
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+	"""転送先にトークンを渡さないように、転送をエラーとして扱う。"""
+
+	def redirect_request(self, *args):
+		return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
 
 
 def call(origin: str, endpoint: str, params: dict, token: str | None = None):
@@ -31,7 +43,7 @@ def call(origin: str, endpoint: str, params: dict, token: str | None = None):
 		headers['Authorization'] = f'Bearer {token}'
 	request = urllib.request.Request(f'{origin}/api/{endpoint}', json.dumps(params).encode(), headers)
 	try:
-		with urllib.request.urlopen(request, timeout=30) as response:
+		with opener.open(request, timeout=30) as response:
 			body = response.read()
 	except urllib.error.HTTPError as error:
 		try:
@@ -51,6 +63,9 @@ def main():
 	parser.add_argument('--send', action='store_true', help='実際に送る')
 	args = parser.parse_args()
 	origin = args.origin.rstrip('/')
+	url = urllib.parse.urlsplit(origin)
+	if url.scheme != 'https' and url.hostname not in ('localhost', '127.0.0.1'):
+		sys.exit('--origin は https:// から始まる URL にする')
 
 	user_ids = list(dict.fromkeys(line.split('\t', 1)[0].strip() for line in sys.stdin if line.strip()))
 	notified = set(args.log.read_text().split()) if args.log.exists() else set()
@@ -83,7 +98,8 @@ def main():
 			except ApiError as error:
 				# 集計のあとに削除されたユーザーは飛ばす
 				if error.code != 'NO_SUCH_USER':
-					sys.exit(f'{user_id} で止めた: {error}。原因を直して同じコマンドを実行すると、続きから送る')
+					note = '。この人には届いている可能性がある' if error.status >= 500 else ''
+					sys.exit(f'{user_id} で止めた: {error}{note}。原因を直して同じコマンドを実行すると、この人から送る')
 				skipped += 1
 				print(f'[{i + 1}/{len(remaining)}] {user_id}: ユーザーがいないので飛ばした', flush=True)
 				continue
