@@ -126,7 +126,7 @@ db -f - < export.sql > result.tsv
 python3 publish.py < result.tsv > publish.sql
 ```
 
-先に自分のぶんだけを登録して、本番の画面で確認する。
+振り返りの画面を含むバージョンが本番に反映されていることを確かめてから、先に自分のぶんだけを登録して、本番の画面で確認する。
 
 ```bash
 MY_ID=$(db -Atc "SELECT id FROM yr.\"user\" WHERE is_local AND lower(username) = 'lutica'")
@@ -138,6 +138,37 @@ grep "^$MY_ID"$'\t' result.tsv | python3 publish.py > publish-me.sql
 
 どちらも、ファイルに含まれる人のデータだけを置き換えるので、何度流してもよい。
 対象者を減らして登録し直すときは、外れた人のデータが残らないように `python3 publish.py --replace-all` で作る。
+
+## 7. 通知で知らせる
+
+1月1日になったら、登録した人に1人ずつアプリ通知を送る。
+
+管理者のアカウントで、設定の「サービス連携」→「アクセストークンの発行」を開く。権限はすべて外し、「管理者権限」の「お知らせを操作する」(`write:admin:announcements`) だけを付けて発行する。
+トークンはコマンドに書かず、`アクセストークン:` と聞かれたときに貼り付ける。
+
+`ORIGIN` に本番の URL (`https://` から) を入れる。まず `--send` を付けずに実行して、人数と文面を確認する。何も送られない。
+
+```bash
+ORIGIN=
+python3 notify.py --origin "$ORIGIN" < result.tsv
+```
+
+自分にだけ送って、通知の見た目と、リンクから振り返りが開けることを確認する。
+
+```bash
+grep "^$MY_ID"$'\t' result.tsv | python3 notify.py --origin "$ORIGIN" --send
+```
+
+問題がなければ全員に送る。自分は送信済みなので飛ばされる。
+
+```bash
+python3 notify.py --origin "$ORIGIN" --send < result.tsv
+```
+
+5秒に1人ずつ送るので、130人で11分ほどかかる。途中で止まっても、同じコマンドで続きから送れる。送り終えた人は `notified.txt` に残るので、全員に送り終えるまで消さない。
+アプリからの通知を受け取らない設定にしている人には届かない。
+
+終わったら、発行したアクセストークンを削除する。
 
 ## 本番の集計
 
@@ -160,7 +191,7 @@ docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump
 
 ```bash
 docker rm -f -v misskey-year-review-db
-rm -f emoji-requests.json result.tsv publish.sql publish-me.sql
+rm -f emoji-requests.json result.tsv publish.sql publish-me.sql notified.txt
 ```
 
 ダウンロードしたバックアップも、不要になったら削除する。

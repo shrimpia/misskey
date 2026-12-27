@@ -39,10 +39,11 @@ NOISE_RES = [re.compile(pattern, flags) for pattern, flags in [
 	(r'</?\w+>', re.ASCII),
 ]]
 
-# それだけでは意味を持たない名詞
+# それだけでは意味を持たない名詞と、共有の定型文によく入る言葉。英字は小文字で書く
 STOP_WORDS = set('''
 こと もの とき ところ ため よう ほう わけ はず まま つもり やつ ひと たち さん ちゃん くん
-それ これ あれ どれ そこ ここ あそこ どこ なに 何 誰 事 物 時 所 方 人 者 中 前 後 上 下 他 気 感じ 自分 場合 以上 以下 最近 普通 本当 結構 全部 一番 無い 良い 多い
+それ これ あれ どれ そこ ここ あそこ どこ なに 何 誰 事 物 時 所 方 人 者 中 前 後 上 下 他 気 感じ 自分 場合 以上 以下 最近 普通 本当 結構 全部 一番 無い 良い 多い ちなみ
+score total
 '''.split())
 
 KANA_KANJI_RE = re.compile(r'[ァ-ヶ一-龠々]')
@@ -95,7 +96,7 @@ def extract_words(morphemes) -> set[tuple[str, str]]:
 		if not (is_noun or pos[0] == '形状詞' and pos[1] == '一般' or pos[0] == '形容詞' and pos[1] == '一般'):
 			continue
 		key, text = m.normalized_form(), m.surface() if is_noun else m.dictionary_form()
-		if key in STOP_WORDS or text in STOP_WORDS or SYMBOL_RE.fullmatch(text) or len(text) > 20:
+		if key in STOP_WORDS or text.lower() in STOP_WORDS or SYMBOL_RE.fullmatch(text) or len(text) > 20:
 			continue
 		# 短いひらがなやアルファベットは、区切りを誤った切れ端であることが多い
 		if len(text) <= 2 and (HIRAGANA_RE.fullmatch(text) or text.isascii()) or len(text) == 1 and KANA_KANJI_RE.search(text) is None:
