@@ -66,6 +66,9 @@ export * as 'admin/get-user-ips' from './endpoints/admin/get-user-ips.js';
 export * as 'admin/invite/create' from './endpoints/admin/invite/create.js';
 export * as 'admin/invite/list' from './endpoints/admin/invite/list.js';
 export * as 'admin/meta' from './endpoints/admin/meta.js';
+// #region shrimpia
+export * as 'admin/notifications/create' from './endpoints/admin/notifications/create.js';
+// #endregion
 export * as 'admin/promo/create' from './endpoints/admin/promo/create.js';
 export * as 'admin/queue/clear' from './endpoints/admin/queue/clear.js';
 export * as 'admin/queue/deliver-delayed' from './endpoints/admin/queue/deliver-delayed.js';
@@ -306,6 +309,9 @@ export * as 'i/webhooks/list' from './endpoints/i/webhooks/list.js';
 export * as 'i/webhooks/show' from './endpoints/i/webhooks/show.js';
 export * as 'i/webhooks/test' from './endpoints/i/webhooks/test.js';
 export * as 'i/webhooks/update' from './endpoints/i/webhooks/update.js';
+// #region shrimpia
+export * as 'i/year-review' from './endpoints/i/year-review.js';
+// #endregion
 export * as 'invite/create' from './endpoints/invite/create.js';
 export * as 'invite/delete' from './endpoints/invite/delete.js';
 export * as 'invite/limit' from './endpoints/invite/limit.js';

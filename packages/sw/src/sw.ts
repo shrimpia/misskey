@@ -194,6 +194,11 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 							case 'reaction':
 								client = await swos.openNote(data.body.note.id, loginId);
 								break;
+							// #region shrimpia アプリ通知には開く先がないので、本文を読める通知一覧を開く
+							case 'app':
+								client = await swos.openClient('push', '/my/notifications', loginId);
+								break;
+							// #endregion
 							default:
 								if ('note' in data.body) {
 									client = await swos.openNote(data.body.note.id, loginId);
