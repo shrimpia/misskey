@@ -18,8 +18,8 @@ import XEnd from './slides/end.vue';
 export type SlideDef = {
 	id: string;
 	component: Component;
-	/** 1ページの表示時間 (ミリ秒)。null なら自動で進まない */
-	duration: number | null;
+	/** 1ページの表示時間 (ミリ秒)。内容に合わせて変えるときは関数にする。null なら自動で進まない */
+	duration: number | ((review: YearReview) => number) | null;
 	/** 複数のページに分けるときのページ数。ページの間は縦に動く */
 	pages?: (review: YearReview) => number;
 	/** false を返すとスライドごと飛ばす */
@@ -50,7 +50,8 @@ export const slideDefs: SlideDef[] = [{
 }, {
 	id: 'emojis',
 	component: XEmojis,
-	duration: 6000,
+	// 数が多いと縦に流すので、そのぶん長くする
+	duration: review => 7000 + Math.max(0, review.requestedEmojis.length - 8) * 200,
 	isAvailable: review => review.requestedEmojis.length > 0,
 }, {
 	id: 'words',

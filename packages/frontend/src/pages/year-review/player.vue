@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:review="review"
 				:page="current.page"
 				:elapsed="elapsed"
-				:duration="current.def.duration"
+				:duration="current.duration"
 				@replay="goTo(0)"
 				@close="emit('close')"
 			/>
@@ -94,7 +94,10 @@ const HOLD_THRESHOLD = 250;
 
 const slides = slideDefs
 	.filter(def => def.isAvailable?.(props.review) ?? true)
-	.flatMap((def, column) => Array.from({ length: def.pages?.(props.review) ?? 1 }, (_, page) => ({ def, column, page })));
+	.flatMap((def, column) => {
+		const duration = typeof def.duration === 'function' ? def.duration(props.review) : def.duration;
+		return Array.from({ length: def.pages?.(props.review) ?? 1 }, (_, page) => ({ def, column, page, duration }));
+	});
 const columns = slides.at(-1)!.column + 1;
 // 横にも縦にも動くのは一度に片方だけなので、縦に動いた回数は index - column になる
 const rows = slides.length - columns + 1;
@@ -115,7 +118,7 @@ const paused = computed(() => pausedByUser.value || heldAt.value != null || hidd
 
 function getProgress(i: number) {
 	if (i !== index.value) return i < index.value ? 1 : 0;
-	const duration = current.value.def.duration;
+	const duration = current.value.duration;
 	return duration == null ? 1 : Math.min(1, elapsed.value / duration);
 }
 
@@ -211,7 +214,7 @@ function tick(time: number) {
 	if (paused.value) return;
 
 	elapsed.value += delta;
-	if (current.value.def.duration != null && elapsed.value >= current.value.def.duration) next();
+	if (current.value.duration != null && elapsed.value >= current.value.duration) next();
 }
 
 onMounted(() => {
