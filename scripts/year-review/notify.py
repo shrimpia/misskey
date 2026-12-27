@@ -37,8 +37,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 opener = urllib.request.build_opener(NoRedirect)
 
 
-def call(origin: str, endpoint: str, params: dict, token: str | None = None):
-	headers = {'Content-Type': 'application/json', 'User-Agent': 'year-review-notify'}
+def call(origin: str, user_agent: str, endpoint: str, params: dict, token: str | None = None):
+	headers = {'Content-Type': 'application/json', 'User-Agent': user_agent}
 	if token:
 		headers['Authorization'] = f'Bearer {token}'
 	request = urllib.request.Request(f'{origin}/api/{endpoint}', json.dumps(params).encode(), headers)
@@ -60,6 +60,7 @@ def main():
 	parser.add_argument('--year', type=int, default=2026)
 	parser.add_argument('--interval', type=float, default=5, help='1人ごとに空ける秒数')
 	parser.add_argument('--log', type=Path, default=Path('notified.txt'), help='送り終えた人の記録ファイル')
+	parser.add_argument('--user-agent', default='year-review-notify', help='送信に使う User-Agent')
 	parser.add_argument('--send', action='store_true', help='実際に送る')
 	args = parser.parse_args()
 	origin = args.origin.rstrip('/')
@@ -74,7 +75,7 @@ def main():
 	header = f'{args.year}年の振り返りができました'
 	body = f'あなたの{args.year}年をまとめました。ここから見られます！\n{origin}/year-review/{args.year}'
 	try:
-		icon = call(origin, 'meta', {'detail': False}).get('iconUrl') or f'{origin}/favicon.ico'
+		icon = call(origin, args.user_agent, 'meta', {'detail': False}).get('iconUrl') or f'{origin}/favicon.ico'
 	except (ApiError, OSError) as error:
 		sys.exit(f'{origin} に接続できない: {error}')
 
@@ -94,7 +95,7 @@ def main():
 			if i > 0:
 				time.sleep(args.interval)
 			try:
-				call(origin, 'admin/notifications/create', {'userId': user_id, 'header': header, 'body': body, 'icon': icon}, token)
+				call(origin, args.user_agent, 'admin/notifications/create', {'userId': user_id, 'header': header, 'body': body, 'icon': icon}, token)
 			except ApiError as error:
 				# 集計のあとに削除されたユーザーは飛ばす
 				if error.code != 'NO_SUCH_USER':

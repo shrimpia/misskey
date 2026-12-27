@@ -145,23 +145,26 @@ grep "^$MY_ID"$'\t' result.tsv | python3 publish.py > publish-me.sql
 管理者のアカウントで、設定の「サービス連携」→「アクセストークンの発行」を開く。権限はすべて外し、「管理者権限」の「お知らせを操作する」(`write:admin:announcements`) だけを付けて発行する。
 トークンはコマンドに書かず、`アクセストークン:` と聞かれたときに貼り付ける。
 
-`ORIGIN` に本番の URL (`https://` から) を入れる。まず `--send` を付けずに実行して、人数と文面を確認する。何も送られない。
+`ORIGIN` に本番の URL (`https://` から) を入れる。`USER_AGENT` には、本番への送信に使う User-Agent を入れる。
+
+まず `--send` を付けずに実行して、人数と文面を確認する。何も送られない。
 
 ```bash
 ORIGIN=
-python3 notify.py --origin "$ORIGIN" < result.tsv
+USER_AGENT=
+python3 notify.py --origin "$ORIGIN" --user-agent "$USER_AGENT" < result.tsv
 ```
 
 自分にだけ送って、通知の見た目と、リンクから振り返りが開けることを確認する。
 
 ```bash
-grep "^$MY_ID"$'\t' result.tsv | python3 notify.py --origin "$ORIGIN" --send
+grep "^$MY_ID"$'\t' result.tsv | python3 notify.py --origin "$ORIGIN" --user-agent "$USER_AGENT" --send
 ```
 
 問題がなければ全員に送る。自分は送信済みなので飛ばされる。
 
 ```bash
-python3 notify.py --origin "$ORIGIN" --send < result.tsv
+python3 notify.py --origin "$ORIGIN" --user-agent "$USER_AGENT" --send < result.tsv
 ```
 
 5秒に1人ずつ送るので、130人で11分ほどかかる。途中で止まっても、同じコマンドで続きから送れる。送り終えた人は `notified.txt` に残るので、全員に送り終えるまで消さない。
