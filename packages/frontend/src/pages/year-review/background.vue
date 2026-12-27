@@ -116,6 +116,7 @@ const bubbles = Array.from({ length: bubbleCount }, (_, i) => {
 	height: calc(var(--size) * var(--bubble-u));
 	border: solid 4px var(--cloud);
 	border-radius: 50%;
+	opacity: 0.6;
 	animation:
 		swayA var(--sway-a-duration) var(--sway-delay) ease-in-out infinite alternate,
 		swayB var(--sway-b-duration) var(--sway-delay) ease-in-out infinite alternate;
