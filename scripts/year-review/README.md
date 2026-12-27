@@ -42,7 +42,7 @@ DUMP=/mnt/c/Users/xelti/Downloads/postgres_backup_2026-12-26_03-00-01.dump
 
 docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump:ro" postgres:18-alpine \
   pg_restore --data-only -n public -t user -t note -t note_reaction -t drive_file -t following -t blocking -t muting -t emoji -f - /backup.dump \
-  | python3 extract.py | db -f -; echo "終了コード $?"
+  | TMPDIR=/var/tmp python3 extract.py | db -f -; echo "終了コード $?"
 ```
 
 確認すること:
@@ -52,7 +52,7 @@ docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump
   12月26日のバックアップでは、`note` が約8,700万行、`note_reaction` が約1億1,500万行だった。
 
 バックアップを最後まで読むのに30分前後、そのあと DB に入れるのにさらに時間がかかる。行数の表示が全部出たあとも、`終了コード` が出るまで待つ。
-途中の一時ファイルと DB で、ディスクを数十GB使う。
+途中の一時ファイルと DB で、ディスクを数十GB使う。`/tmp` はメモリ上にあって足りなくなることがあるので、一時ファイルは `/var/tmp` に置く。
 
 期間は既定で 2026-01-01 から 2026-12-30 まで (JST)。`extract.py` の `--since` と `--until` で変えられる。
 
@@ -144,7 +144,7 @@ grep "^$MY_ID"$'\t' result.tsv | python3 publish.py > publish-me.sql
 ```bash
 docker run --rm --name year-review-restore --network none -v "$DUMP:/backup.dump:ro" postgres:18-alpine \
   sh -ec 'pg_restore --data-only -n public -t user -f - /backup.dump; pg_restore --data-only -n public -t note -t note_reaction -t drive_file -t following -t blocking -t muting -t emoji -f - /backup.dump' \
-  | python3 extract.py --only-user lutica | db -f -; echo "終了コード $?"
+  | TMPDIR=/var/tmp python3 extract.py --only-user lutica | db -f -; echo "終了コード $?"
 ```
 
 最初にユーザーを特定するためにバックアップを2回読むので、35分ほどかかる。
