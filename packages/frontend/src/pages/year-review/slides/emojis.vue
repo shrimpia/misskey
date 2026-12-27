@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div :class="$style.root">
 	<h2 :class="$style.heading">あなたが申請した絵文字</h2>
-	<div ref="viewportEl" :class="$style.viewport">
+	<div :class="$style.viewport">
 		<div :class="$style.content" :style="{ '--scroll': scroll }">
 			<div :class="[$style.tiles, { [$style.ready]: ready }]" :style="{ height: `${layout.height}cqw` }">
 				<div
@@ -22,8 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkCustomEmoji :name="name" :normal="true" :fallbackToImage="true" :class="$style.emoji" @load="onLoad(i, $event)"/>
 				</div>
 			</div>
-			<div :class="[$style.total, { [$style.shown]: elapsed >= scrollEnd || !prefer.s.animation }]">
-				全部で<span :class="$style.count">{{ number(names.length) }}</span>個
+			<div :class="[$style.total, { [$style.shown]: elapsed >= scrollEnd }]">
+				<div>全部で<span :class="$style.count">{{ number(names.length) }}</span>個</div>
+				<div :class="$style.thanks">＼ありがとう！／</div>
 			</div>
 		</div>
 	</div>
@@ -31,11 +32,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref } from 'vue';
 import type { SlideProps } from '../types.js';
 import { layoutJustifiedTiles } from '../justified-tiles.js';
 import number from '@/filters/number.js';
-import { prefer } from '@/preferences.js';
 
 const props = defineProps<SlideProps>();
 
@@ -44,31 +44,17 @@ const SCROLL_DELAY = 1800;
 const TOTAL_DURATION = 3000;
 /** 画像の大きさが揃うのを待つ時間の上限 (ミリ秒) */
 const LOAD_TIMEOUT = 2000;
-/** 行の高さの目標と上限、絵文字の間隔、総数の欄の高さ。幅を 100 としたときの値 */
+/** 行の高さの目標と上限、絵文字の間隔。幅を 100 としたときの値 */
 const ROW_HEIGHT = props.review.requestedEmojis.length > 8 ? 20 : 28;
 const MAX_ROW_HEIGHT = 40;
 const GAP = 4;
-const TOTAL_HEIGHT = 30;
 
 const names = props.review.requestedEmojis;
-const viewportEl = useTemplateRef('viewportEl');
 const ratios = ref<(number | null)[]>(names.map(() => null));
 
 const ready = computed(() => props.elapsed >= LOAD_TIMEOUT || ratios.value.every(ratio => ratio != null));
 
-const layout = computed(() => {
-	const knownRatios = ratios.value.map(ratio => ratio ?? 1);
-	const create = (rowHeight: number) => layoutJustifiedTiles(knownRatios, rowHeight, Math.min(MAX_ROW_HEIGHT, rowHeight * 2), GAP);
-
-	let result = create(ROW_HEIGHT);
-	// 動きを減らす設定では流せないので、1画面に収まるまで縮める
-	if (!prefer.s.animation && viewportEl.value != null) {
-		// 上下の余白は枠の高さの 5% ずつ
-		const available = viewportEl.value.clientHeight * 0.9 / viewportEl.value.clientWidth * 100 - TOTAL_HEIGHT;
-		for (let rowHeight = ROW_HEIGHT; result.height > available && rowHeight > 4; rowHeight *= 0.9) result = create(rowHeight);
-	}
-	return result;
-});
+const layout = computed(() => layoutJustifiedTiles(ratios.value.map(ratio => ratio ?? 1), ROW_HEIGHT, MAX_ROW_HEIGHT, GAP));
 
 const scrollEnd = computed(() => (props.duration ?? 0) - TOTAL_DURATION);
 const scroll = computed(() => {
@@ -142,11 +128,14 @@ function onLoad(i: number, ev: Event) {
 
 .total {
 	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 1cqw;
 	height: 30cqw;
 	font-size: 6cqw;
 	font-weight: bold;
-	line-height: 30cqw;
-	text-align: center;
+	white-space: nowrap;
 	opacity: 0;
 }
 
@@ -160,6 +149,16 @@ function onLoad(i: number, ev: Event) {
 	margin: 0 0.15em;
 	font-size: 18cqw;
 	font-variant-numeric: tabular-nums;
+}
+
+.thanks {
+	color: var(--primary);
+	font-size: 4cqw;
+	rotate: 12deg;
+}
+
+.shown .thanks {
+	animation: appear 0.5s 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 
 @keyframes appear {
