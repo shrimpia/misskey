@@ -72,8 +72,8 @@ def main():
 	notified = set(args.log.read_text().split()) if args.log.exists() else set()
 	remaining = [user_id for user_id in user_ids if user_id not in notified]
 
-	header = f'{args.year}年の振り返りができました'
-	body = f'あなたの{args.year}年をまとめました。ここから見られます！\n{origin}/year-review/{args.year}'
+	header = f'#あなたのシュリンピア{args.year}'
+	body = f'あなたの{args.year}年を振り返ろう。ここから見られます！\n{origin}/year-review/{args.year}'
 	try:
 		icon = call(origin, args.user_agent, 'meta', {'detail': False}).get('iconUrl') or f'{origin}/favicon.ico'
 	except (ApiError, OSError) as error:
